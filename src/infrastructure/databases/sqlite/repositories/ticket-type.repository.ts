@@ -19,106 +19,247 @@ import {
 } from "../adaptators/ticket-type/ticket-type.adaptator.js";
 
 /**
- * class TicketTypeRepository
+ * Repository for ticket types backed by SQLite.
+ *
+ * All operations are logged through the injected logger so they can be
+ * inspected when debugging the data access layer.
+ *
+ * @param logger - Logger used to debug repository operations.
+ * @param db - Database port used to execute queries.
  */
 export class TicketTypeRepository implements TicketTypeRepositoryPort {
     /**
-     *
-     * @param logger
-     * @param db
+     * @param logger - Logger used to debug repository operations.
+     * @param db - Database port used to execute queries.
      */
     public constructor(
         private readonly logger: ILoggerPort,
-        private readonly db: IDbPort
+        private readonly db: Pick<IDbPort, "getClient">
     ) {
     }
 
     /**
+     * Retrieves a ticket type by its identifier.
      *
-     * @param id
+     * @param id - Identifier of the ticket type to retrieve.
+     * @returns The ticket type if found.
+     * @throws {NotFoundException} When no ticket type matches the given id.
      */
     public async get(id: Id): Promise<TicketType> {
-        const ticketTypeFounded = await this.findOne(id);
-        if (!ticketTypeFounded) {
-            throw new NotFoundException(ticketTypeTableName, id);
+        this.logger.debug(`Fetching ${ticketTypeTableName} by id`, {table: ticketTypeTableName, id});
+
+        try {
+            const ticketTypeFounded = await this.findOne(id);
+
+            if (!ticketTypeFounded) {
+                this.logger.debug(`${ticketTypeTableName} not found`, {table: ticketTypeTableName, id});
+
+                throw new NotFoundException(ticketTypeTableName, id);
+            }
+            this.logger.debug(`${ticketTypeTableName} fetched`, {table: ticketTypeTableName, id});
+
+            return ticketTypeFounded;
+        } catch (e: unknown) {
+            if (e instanceof NotFoundException) {
+                throw e;
+            }
+
+            this.logger.error(
+                `Failed to fetch ${ticketTypeTableName} by id`,
+                e instanceof Error ? e : new Error(String(e)),
+                {table: ticketTypeTableName, id},
+            );
+
+            throw e;
         }
-        return ticketTypeFounded;
     }
 
     /**
+     * Retrieves a single ticket type by its identifier.
      *
-     * @param id
+     * @param id - Identifier of the ticket type to retrieve.
+     * @returns The ticket type if found, otherwise null.
      */
     public async findOne(id: Id): Promise<TicketType | null> {
-        const row = await this.db.getClient()(ticketTypeTableName).where({id}).first();
-        return row ? persistentToTicketType(row as any) : null;
+        this.logger.debug(`Finding one ${ticketTypeTableName}`, {table: ticketTypeTableName, id});
+
+        try {
+            const row = await this.db.getClient()(ticketTypeTableName).where({id}).first();
+
+            this.logger.debug(`Found one ${ticketTypeTableName}`, {table: ticketTypeTableName, id, found: !!row});
+
+            return row ? persistentToTicketType(row as any) : null;
+        } catch (e: unknown) {
+            this.logger.error(
+                `Failed to find one ${ticketTypeTableName}`,
+                e instanceof Error ? e : new Error(String(e)),
+                {table: ticketTypeTableName, id},
+            );
+
+            throw e;
+        }
     }
 
     /**
+     * Retrieves all ticket types ordered by name.
      *
-     * @param queries
+     * @param queries - Optional query filters (currently not applied).
+     * @returns The paginated list of ticket types.
      */
     public async find(queries: TicketTypeQuery = {}): Promise<PaginatedResponse<TicketType>> {
-        const rows = await this.db.getClient()(ticketTypeTableName).orderBy("name", "desc");
-        return {
-            data: rows.map((row: any) => persistentToTicketType(row)),
-            pagination: {
-                total: rows.length,
-                page: 0,
-                limit: 0,
-                totalPages: 0,
-                hasNext: false,
-                hasPrev: false,
-            },
-        };
+        this.logger.debug(`Finding ${ticketTypeTableName}`, {table: ticketTypeTableName, queries});
+
+        try {
+            const rows = await this.db.getClient()(ticketTypeTableName).orderBy("name", "desc"),
+                data = rows.map((row: any) => persistentToTicketType(row));
+
+            this.logger.debug(`Found ${ticketTypeTableName}`, {table: ticketTypeTableName, count: data.length});
+
+            return {
+                data,
+                pagination: {
+                    total: rows.length,
+                    page: 0,
+                    limit: 0,
+                    totalPages: 0,
+                    hasNext: false,
+                    hasPrev: false,
+                },
+            };
+        } catch (e: unknown) {
+            this.logger.error(
+                `Failed to find ${ticketTypeTableName}`,
+                e instanceof Error ? e : new Error(String(e)),
+                {table: ticketTypeTableName, queries},
+            );
+
+            throw e;
+        }
     }
 
     /**
+     * Creates a new ticket type.
      *
-     * @param value
+     * @param value - Data used to create the ticket type.
+     * @returns The created ticket type.
+     * @throws {CreationFailureException} When the insert returns no row.
      */
     public async create(value: CreateTicketType): Promise<TicketType> {
-        const [row] = await this.db.getClient()(ticketTypeTableName)
-            .insert(createTicketTypeToPersistent(value))
-            .returning("*");
+        this.logger.debug(`Creating ${ticketTypeTableName}`, {table: ticketTypeTableName, value});
 
-        if (!row) {
-            throw new CreationFailureException(ticketTypeTableName);
+        try {
+            const [row] = await this.db.getClient()(ticketTypeTableName)
+                .insert(createTicketTypeToPersistent(value))
+                .returning("*");
+
+            if (!row) {
+                this.logger.debug(`${ticketTypeTableName} creation returned no row`, {
+                    table: ticketTypeTableName,
+                    value
+                });
+
+                throw new CreationFailureException(ticketTypeTableName);
+            }
+
+            this.logger.debug(`${ticketTypeTableName} created`, {table: ticketTypeTableName, id: row.id});
+
+            return persistentToTicketType(row);
+        } catch (e: unknown) {
+            if (e instanceof CreationFailureException) {
+                throw e;
+            }
+
+            this.logger.error(
+                `Failed to create ${ticketTypeTableName}`,
+                e instanceof Error ? e : new Error(String(e)),
+                {table: ticketTypeTableName, value},
+            );
+
+            throw e;
         }
-
-        return persistentToTicketType(row);
     }
 
     /**
+     * Updates an existing ticket type by its identifier.
      *
-     * @param id
-     * @param value
+     * @param id - Identifier of the ticket type to update.
+     * @param value - New values to apply.
+     * @returns The updated ticket type.
+     * @throws {UpdateFailureException} When no ticket type matches the given id.
      */
     public async update(id: Id, value: UpdateTicketType): Promise<TicketType> {
-        const [row] = await this.db.getClient()(ticketTypeTableName)
-            .where({id})
-            .update(updateTicketTypeToPersistent(value))
-            .returning("*");
+        this.logger.debug(`Updating ${ticketTypeTableName}`, {table: ticketTypeTableName, id, value});
 
-        if (!row) {
-            throw new UpdateFailureException(ticketTypeTableName, id);
+        try {
+            const [row] = await this.db.getClient()(ticketTypeTableName)
+                .where({id})
+                .update(updateTicketTypeToPersistent(value))
+                .returning("*");
+
+            if (!row) {
+                this.logger.debug(`${ticketTypeTableName} not found for update`, {table: ticketTypeTableName, id});
+
+                throw new UpdateFailureException(ticketTypeTableName, id);
+            }
+
+            this.logger.debug(`${ticketTypeTableName} updated`, {table: ticketTypeTableName, id});
+
+            return persistentToTicketType(row);
+        } catch (e: unknown) {
+            if (e instanceof UpdateFailureException) {
+                throw e;
+            }
+
+            this.logger.error(
+                `Failed to update ${ticketTypeTableName}`,
+                e instanceof Error ? e : new Error(String(e)),
+                {table: ticketTypeTableName, id, value},
+            );
+
+            throw e;
         }
-
-        return persistentToTicketType(row);
     }
 
     /**
+     * Deletes a ticket type by its identifier.
      *
-     * @param id
+     * @param id - Identifier of the ticket type to delete.
+     * @returns The deleted ticket type.
+     * @throws {NotFoundException} When no ticket type matches the given id.
+     * @throws {DeletationFailureException} When the deletion did not remove a row.
      */
     public async delete(id: Id): Promise<TicketType> {
-        const ticketTypeToDeleted = await this.get(id);
-        const deleted = await this.db.getClient()(ticketTypeTableName).where({id}).del();
+        this.logger.debug(`Deleting ${ticketTypeTableName}`, {table: ticketTypeTableName, id});
 
-        if (deleted !== 1) {
-            throw new DeletationFailureException(ticketTypeTableName, id);
+        try {
+            const ticketTypeToDeleted = await this.get(id),
+                deleted = await this.db.getClient()(ticketTypeTableName).where({id}).del();
+
+            if (deleted !== 1) {
+                this.logger.debug(`${ticketTypeTableName} deletion removed no row`, {
+                    table: ticketTypeTableName,
+                    id,
+                    deleted
+                });
+
+                throw new DeletationFailureException(ticketTypeTableName, id);
+            }
+
+            this.logger.debug(`${ticketTypeTableName} deleted`, {table: ticketTypeTableName, id});
+
+            return ticketTypeToDeleted;
+        } catch (e: unknown) {
+            if (e instanceof NotFoundException || e instanceof DeletationFailureException) {
+                throw e;
+            }
+
+            this.logger.error(
+                `Failed to delete ${ticketTypeTableName}`,
+                e instanceof Error ? e : new Error(String(e)),
+                {table: ticketTypeTableName, id},
+            );
+
+            throw e;
         }
-
-        return ticketTypeToDeleted;
     }
 }

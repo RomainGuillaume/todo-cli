@@ -330,35 +330,17 @@ Commande interactive qui crée un type de ticket et ses champs associés. Séque
 
 ## 9. Configuration
 
-Fichier unique : `src/config/config.default.ts`, validé par `src/config/config.schema.ts` (Joi) et agrégé par
-`src/config/index.ts`.
+`ConfigService` (`src/infrastructure/adapters/config/`) applique les valeurs par défaut,
+puis le fichier utilisateur, puis les variables `TODO_CLI_*`. Zod valide le résultat.
 
-Structure :
-
-```ts
-{
-    database: {
-        connection: {
-            filename: string
-        }
-    ,   // chemin du fichier SQLite (défaut: ./exemples/datas.db)
-        migrations: {
-            directory: string
-        }
-    ,  // dossier des migrations (défaut: ./src/.../migrations)
-    }
-,
-    logger: LogConfig                     // configuration du logger Deno std `log`
-}
-```
-
-Particularités :
-
-- Les migrations sont stockées dans le dossier source, pas à côté de la base de données.
-- Le logger par défaut écrit en console (niveau DEBUG) et, pour certains noms de logger (`http`, `error`), dans un
-  fichier rotatif `./exemples/logs/errors.log` (10 Mo, 5 sauvegardes).
-- `config-parser.ts` permet la surcharge de chaque valeur de configuration par une variable d'environnement dont la clé
-  est le chemin en majuscules (ex. `DATABASE__CONNECTION__FILENAME`).
+- `todo config init` crée `~/.config/todo-cli/config.json` si le fichier est absent.
+- `todo config show` affiche le JSON résolu et masque le mot de passe de connexion.
+- SQLite utilise `~/.local/share/todo-cli/todo.db`. Les variables `XDG_CONFIG_HOME` et
+  `XDG_DATA_HOME` remplacent respectivement `~/.config` et `~/.local/share`.
+- `TODO_CLI_DATABASE_CONNECTION_FILENAME` fixe le chemin SQLite. Sans chemin explicite,
+  `TODO_CLI_DEV=1` utilise `./dist/db/todo.db`.
+- `TODO_CLI_LOGGER_LEVEL` règle le niveau des journaux de la base et des dépôts
+  (par défaut `info`). Pino écrit sur la sortie d’erreur.
 
 ---
 

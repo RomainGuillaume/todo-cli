@@ -2,44 +2,29 @@ import type {ILoggerPort} from "../../core/ports/logger/logger-port.interface.js
 import type {IDbPort} from "../../core/ports/database/db-port.interface.js";
 import {DbClientType} from "../../core/ports/database/db-client-type.enum.js";
 import {DbSqliteClient} from "./sqlite/db-sqlite-client.js";
-
-export type DbClientConfig = {
-    client: DbClientType;
-    connection: {
-        filename?: string;
-        host?: string;
-        port?: number;
-        user?: string;
-        password?: string;
-        database?: string;
-    };
-    migrations: {
-        directory: string;
-    };
-};
+import type {Config} from "../adapters/config/type.js";
+import {ConfigurationFailureException} from "../../core/errors/system/configuration/configuration-failure.exception.js";
+import {UnknownException} from "../../core/errors/system/unknown.exception.js";
 
 /**
- * Fabrique de clients de base de données.
+ * Database client factory.
  *
- * Permet de supporter SQLite aujourd'hui et PostgreSQL demain sans toucher
- * au reste de l'application : il suffit d'ajouter un nouvel adaptateur
- * (impliquant IDbPort) et une nouvelle case dans ce switch.
+ * Supports SQLite today and PostgreSQL tomorrow: add a new adapter
+ * (implementing IDbPort) and a new case in this switch.
  */
-export function buildDbClient(
-    logger: ILoggerPort,
-    dbConfig: DbClientConfig,
-): IDbPort {
+export function buildDbClient(logger: ILoggerPort, dbConfig: Config["database"]): IDbPort {
     switch (dbConfig.client) {
         case DbClientType.Sqlite:
+            if (!dbConfig.connection.filename) {
+                throw new ConfigurationFailureException("No SQLite file path configured (database.connection.filename).");
+            }
             return new DbSqliteClient(logger, {
-                connection: {filename: dbConfig.connection.filename ?? ""},
+                connection: {filename: dbConfig.connection.filename},
                 migrations: dbConfig.migrations,
             });
         case DbClientType.Postgres:
-            throw new Error(
-                `Client de base de données non encore implémenté : ${DbClientType.Postgres}`,
-            );
+            throw new UnknownException(`Database client not yet implemented: ${DbClientType.Postgres}`);
         default:
-            throw new Error(`Client de base de données inconnu : ${dbConfig.client as string}`);
+            throw new UnknownException(`Unknown database client: ${dbConfig.client as string}`);
     }
 }

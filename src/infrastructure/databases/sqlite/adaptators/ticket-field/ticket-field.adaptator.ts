@@ -6,7 +6,8 @@ import { sanitizeStringAdvanced } from "../../../../../utils/sanitizer.js";
 
 export const createTicketFieldToPersistent = (value: CreateTicketField): TicketFieldModel => {
 	return {
-		...value,
+		type: value.type,
+		label: value.label,
 		name: typeof value.name === "string" ? value.name : sanitizeStringAdvanced(value.label),
 		required: typeof value.required === "boolean" ? value.required : false,
 		content: JSON.stringify(value.content ?? { _value: null }),
@@ -32,10 +33,10 @@ export const persistentToTicketField = (value: TicketFieldModel): TicketField =>
 		type: value.type!,
 		name: value.name!,
 		label: value.label,
-		required: value.required,
+		required: Boolean(value.required),
 		content: JSON.parse(value.content),
 		ticketTypeId: typeof value.ticket_type_id === "number" ? value.ticket_type_id : null,
 		createdAt: new Date(value.created_at!),
-		updatedAt: new Date(value.created_at!),
+		updatedAt: new Date(value.updated_at ?? value.created_at!),
 	};
 };
