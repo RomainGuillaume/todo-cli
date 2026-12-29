@@ -1,6 +1,6 @@
 # Phase 12 — Templates de types de ticket
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [3](../lots/lot-3-initialisation-et-templates.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-12.md`
 
@@ -32,8 +32,8 @@
 | 3 | Création des types correspondants au template choisi | `src/application/use-cases/init/` | Tests unitaires sur le catalogue |
 
 ## Critères d'acceptation
-- [ ] Choisir `light` lors de `todo init` crée 4 types (`epic`, `us`, `ticket`, `bug`), visibles via `todo type ls`.
-- [ ] Choisir `default` ne crée aucun type.
+- [x] Choisir `light` lors de `todo init` crée 4 types (`epic`, `us`, `ticket`, `bug`), visibles via `todo type ls`.
+- [x] Choisir `default` ne crée aucun type.
 
 ## Vérification
     npm test

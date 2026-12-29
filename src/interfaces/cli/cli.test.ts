@@ -39,9 +39,14 @@ it("runs version and config without opening SQLite or exposing credentials", () 
 });
 
 it("initializes and reopens SQLite for type", () => {
+    run("config", "init");
     expect(run("type")).toBe("[]");
     expect(existsSync(join(home, "tea/tea.db"))).toBe(true);
     expect(run("type")).toBe("[]");
+});
+
+it("registers the init command", () => {
+    expect(run("init", "--help")).toContain("init");
 });
 
 it("persists fields with their parent type in SQLite", async () => {

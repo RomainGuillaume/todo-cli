@@ -1,6 +1,6 @@
 # Lot 3 — Initialisation et templates
 
-**Statut :** backlog
+**Statut :** fait
 **Tickets :** phase-11, phase-12 · **ADR :** ADR-0004
 
 ## Demande initiale
@@ -35,7 +35,7 @@ interactif, et ajoute les templates de types de ticket à l'initialisation d'un 
 
 ## Critères de livraison
 
-- [ ] `todo init` sans configuration propose les 3 templates d'organisation et crée la configuration + les entités
+- [x] `todo init` sans configuration propose les 3 templates d'organisation et crée la configuration + les entités
   correspondantes.
-- [ ] Une commande sans configuration propose d'initialiser (`Would you want to initialize a new project? [Y/n]`).
-- [ ] Le choix d'un template de types de ticket à l'initialisation crée les types correspondants.
+- [x] Une commande sans configuration propose d'initialiser (`Would you want to initialize a new project? [Y/n]`).
+- [x] Le choix d'un template de types de ticket à l'initialisation crée les types correspondants.

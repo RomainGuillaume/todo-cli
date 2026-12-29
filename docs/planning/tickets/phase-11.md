@@ -1,6 +1,6 @@
 # Phase 11 — Assistant `todo init`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [3](../lots/lot-3-initialisation-et-templates.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-11.md`
 
@@ -44,11 +44,11 @@ ADR-0004) et de la base de données (SQLite/PostgreSQL).
 | 5 | Enregistrer la commande dans le programme principal | `src/interfaces/cli/index.ts` | `todo init --help` |
 
 ## Critères d'acceptation
-- [ ] `todo init` sans configuration propose les 3 templates et crée la configuration + organisation/projet/user
+- [x] `todo init` sans configuration propose les 3 templates et crée la configuration + organisation/projet/user
   correspondants.
-- [ ] Une commande quelconque sans configuration affiche l'avertissement puis propose l'initialisation
+- [x] Une commande quelconque sans configuration affiche l'avertissement puis propose l'initialisation
   interactive, conformément à l'exemple du Point 2.
-- [ ] `todo init` avec configuration déjà existante demande confirmation avant d'écraser quoi que ce soit.
+- [x] `todo init` avec configuration déjà existante demande confirmation avant d'écraser quoi que ce soit.
 
 ## Vérification
     npm test

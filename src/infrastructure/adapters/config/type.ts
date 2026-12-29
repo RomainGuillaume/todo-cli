@@ -19,4 +19,10 @@ export type Config = {
     dev: boolean;
     logger: LoggerOptions;
     currentUserId?: number;
+    /**
+     * Ticket type template applied at initialization (see ADR-0004). Stored here,
+     * instead of on the TicketType entity, until Phase 13 links ticket types to an
+     * organization/project.
+     */
+    ticketTypeTemplate?: string;
 };
