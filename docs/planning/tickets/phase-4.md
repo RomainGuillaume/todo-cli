@@ -1,6 +1,6 @@
 # Phase 4 — Entité et persistance Organization
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [2](../lots/lot-2-socle-organisationnel.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-4.md`
 

@@ -13,6 +13,10 @@ import {
 import * as migrationsTable from "./migrations/migrations-table";
 import * as createTicketType from "./migrations/20251103_create_ticket_type";
 import * as createTicketField from "./migrations/20251104_create_ticket_field";
+import * as createOrganization from "./migrations/20251105_create_organization";
+import * as createUser from "./migrations/20251106_create_user";
+import * as createProject from "./migrations/20251107_create_project";
+import * as createProjectUser from "./migrations/20251108_create_project_user";
 
 export interface DbSqliteClientOptions {
 	connection: {
@@ -41,6 +45,26 @@ const MIGRATIONS: MigrationEntry[] = [
 		name: "20251104_create_ticket_field",
 		up: createTicketField.up,
 		down: createTicketField.down,
+	},
+	{
+		name: "20251105_create_organization",
+		up: createOrganization.up,
+		down: createOrganization.down,
+	},
+	{
+		name: "20251106_create_user",
+		up: createUser.up,
+		down: createUser.down,
+	},
+	{
+		name: "20251107_create_project",
+		up: createProject.up,
+		down: createProject.down,
+	},
+	{
+		name: "20251108_create_project_user",
+		up: createProjectUser.up,
+		down: createProjectUser.down,
 	},
 ];
 
@@ -182,6 +206,12 @@ export class DbSqliteClient implements IDbPort {
 			pool: {
 				min: 1,
 				max: 5,
+				// Defensive: better-sqlite3 already enforces FOREIGN KEY constraints by default
+				// (compiled with SQLITE_DEFAULT_FOREIGN_KEYS=1), this guards against that changing.
+				afterCreate: (connection: { pragma: (value: string) => void }, done: (err: Error | null, connection: unknown) => void) => {
+					connection.pragma("foreign_keys = ON");
+					done(null, connection);
+				},
 			},
 		} as KnexType.Config);
 

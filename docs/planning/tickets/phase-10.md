@@ -1,6 +1,6 @@
 # Phase 10 — Commandes CLI User et identité courante
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [2](../lots/lot-2-socle-organisationnel.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-10.md`
 

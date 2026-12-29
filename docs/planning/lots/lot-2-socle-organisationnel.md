@@ -1,6 +1,6 @@
 # Lot 2 — Socle organisationnel (Organization / Project / User)
 
-**Statut :** backlog
+**Statut :** fait
 **Tickets :** phase-4, phase-5, phase-6, phase-7, phase-8, phase-9, phase-10 · **ADR :** ADR-0003
 
 ## Demande initiale
@@ -49,6 +49,6 @@ dans le Lot 4.
 
 ## Critères de livraison
 
-- [ ] `todo org add/ls/cat/rm`, `todo project add/ls/cat/rm`, `todo user add/ls/cat/rm` fonctionnent en local SQLite.
-- [ ] Un projet expose la liste de ses utilisateurs autorisés et permet d'en ajouter/retirer.
-- [ ] L'utilisateur courant (mode local mono-dev) n'est demandé qu'une fois et réutilisé ensuite.
+- [x] `tea org add/ls/cat/rm`, `tea project add/ls/cat/rm`, `tea user add/ls/cat/rm` fonctionnent en local SQLite.
+- [x] Un projet expose la liste de ses utilisateurs autorisés et permet d'en ajouter/retirer.
+- [x] L'utilisateur courant (mode local mono-dev) n'est demandé qu'une fois et réutilisé ensuite.

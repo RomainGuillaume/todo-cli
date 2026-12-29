@@ -18,4 +18,5 @@ export type Config = {
     };
     dev: boolean;
     logger: LoggerOptions;
+    currentUserId?: number;
 };

@@ -1,0 +1,171 @@
+import {Command} from "commander";
+import {input} from "@inquirer/prompts";
+import chalk from "chalk";
+import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
+import {DbContext} from "../../../../infrastructure/databases/db-context.js";
+import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
+import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
+import {CreateOrganizationUseCase} from "../../../../application/use-cases/organization/create-organization.use-case.js";
+import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
+import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {parseFilterOption} from "../../utils/filter-parser.js";
+import {applyFilters} from "../../utils/apply-filters.js";
+
+const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
+
+type ListOptions = {
+    format?: OutputFormat;
+    output?: string;
+    filter?: string;
+};
+
+/**
+ * Projects an organization entity into a flat, displayable row.
+ * @param organization - The organization to project.
+ * @returns The displayable row.
+ */
+function toDisplayRow(organization: Organization): Record<string, unknown> {
+    return {
+        id: organization.id,
+        slug: organization.slug,
+        name: organization.name,
+        createdAt: organization.createdAt.toISOString().slice(0, 10),
+    };
+}
+
+/**
+ * Filters, formats and renders a list of organizations, either to the
+ * standard output or to a file.
+ * @param organizations - The organizations to render.
+ * @param options - Rendering options (format, output file, filter).
+ */
+async function renderOrganizations(organizations: Organization[], options: ListOptions): Promise<void> {
+    let rows = organizations.map(toDisplayRow);
+
+    if (options.filter) {
+        const parsed = parseFilterOption(options.filter);
+
+        if (!parsed.ok) {
+            console.error(chalk.red(`Error: ${parsed.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        rows = applyFilters(rows, parsed.filters);
+    }
+
+    const content = formatRows(rows, ORGANIZATION_COLUMNS, {format: options.format});
+
+    if (options.output) {
+        await writeOutput(content, options.output);
+        console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+        return;
+    }
+
+    console.log(content);
+}
+
+export const createOrganizationCommand = new Command()
+    .name("add")
+    .description("Creates an organization")
+    .action(async () => {
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const createOrganization = new CreateOrganizationUseCase(organizationRepository);
+
+        const name = (await input({
+            message: "What's the organization name?",
+            validate: value => value.trim().length > 0 || "A name is required",
+        })).trim();
+
+        const organization = await createOrganization.execute({name});
+
+        console.log(chalk.cyan(`✔ - Organization "${organization.name}" (${organization.slug}) saved`));
+    });
+
+export const listOrganizationCommand = new Command()
+    .name("ls")
+    .aliases(["all", "list"])
+    .description("Lists organizations")
+    .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .option("--filter <expression>", "Filters rows, e.g. \"name=Acme\"")
+    .action(async (options: ListOptions) => {
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+
+        const {data} = await organizationRepository.find();
+
+        await renderOrganizations(data, options);
+    });
+
+export const showOrganizationCommand = new Command()
+    .name("cat")
+    .aliases(["show", "detail"])
+    .description("Shows an organization's details")
+    .argument("<slug>", "Slug of the organization")
+    .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (slug: string, options: Omit<ListOptions, "filter">) => {
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+
+        const {data} = await organizationRepository.find();
+        const organization = data.find(candidate => candidate.slug === slug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        await renderOrganizations([organization], options);
+    });
+
+export const removeOrganizationCommand = new Command()
+    .name("rm")
+    .aliases(["delete", "erase"])
+    .description("Removes an organization")
+    .argument("<slug>", "Slug of the organization")
+    .option("-f, --force", "Removes the organization even if projects are linked to it", false)
+    .action(async (slug: string, options: {force: boolean}) => {
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+
+        const {data: organizations} = await organizationRepository.find();
+        const organization = organizations.find(candidate => candidate.slug === slug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (!options.force) {
+            const {data: projects} = await projectRepository.find();
+            const linkedProjects = projects.filter(project => project.organizationId === organization.id);
+
+            if (linkedProjects.length > 0) {
+                console.error(
+                    chalk.red(
+                        `Error: organization "${organization.slug}" has ${linkedProjects.length} linked project(s). Use --force to remove it anyway.`,
+                    ),
+                );
+                process.exitCode = 1;
+                return;
+            }
+        }
+
+        await organizationRepository.delete(organization.id);
+
+        console.log(chalk.cyan(`✔ - Organization "${organization.slug}" removed`));
+    });
+
+export const organizationCommand = new Command()
+    .name("org")
+    .description("Manages organizations")
+    .addCommand(createOrganizationCommand)
+    .addCommand(listOrganizationCommand)
+    .addCommand(showOrganizationCommand)
+    .addCommand(removeOrganizationCommand);

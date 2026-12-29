@@ -1,6 +1,6 @@
 # Phase 8 — Commandes CLI Organization
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [2](../lots/lot-2-socle-organisationnel.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-8.md`
 
