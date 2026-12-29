@@ -21,10 +21,10 @@ afterEach(() => {
 
 describe("initializeConfig", () => {
     describe("config path", () => {
-        it("uses ~/.config/todo-cli when XDG_CONFIG_HOME is not set", () => {
+        it("uses ~/.config/tea when XDG_CONFIG_HOME is not set", () => {
             const {configPath} = initializeConfig();
 
-            expect(configPath).toBe(`${HOME}/.config/todo-cli/config.json`);
+            expect(configPath).toBe(`${HOME}/.config/tea/config.json`);
         });
 
         it("uses XDG_CONFIG_HOME when set", () => {
@@ -32,16 +32,16 @@ describe("initializeConfig", () => {
 
             const {configPath} = initializeConfig();
 
-            expect(configPath).toBe("/custom/config/todo-cli/config.json");
+            expect(configPath).toBe("/custom/config/tea/config.json");
         });
     });
 
     describe("database filename", () => {
-        it("uses ~/.local/share/todo-cli/todo.db when XDG_DATA_HOME is not set", () => {
+        it("uses ~/.local/share/tea/tea.db when XDG_DATA_HOME is not set", () => {
             const {config} = initializeConfig();
 
             expect(config.database.connection.filename).toBe(
-                `${HOME}/.local/share/todo-cli/todo.db`,
+                `${HOME}/.local/share/tea/tea.db`,
             );
         });
 
@@ -50,7 +50,7 @@ describe("initializeConfig", () => {
 
             const {config} = initializeConfig();
 
-            expect(config.database.connection.filename).toBe("/custom/data/todo-cli/todo.db");
+            expect(config.database.connection.filename).toBe("/custom/data/tea/tea.db");
         });
     });
 
@@ -110,7 +110,7 @@ describe("initializeConfig", () => {
             const second = initializeConfig();
 
             expect(second.config.database.connection.filename).toBe(
-                `${HOME}/.local/share/todo-cli/todo.db`,
+                `${HOME}/.local/share/tea/tea.db`,
             );
             expect(second.config.dev).toBe(false);
         });

@@ -13,7 +13,7 @@ import {DbContext} from "../../infrastructure/databases/db-context.js";
  */
 export const initializeCli = async (): Promise<Command> => {
     const program = new Command()
-        .name(pkg.name)
+        .name("tea")
         .version(pkg.version)
         .description(pkg.description)
         .addCommand(ticketTypeCommand)

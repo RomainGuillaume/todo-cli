@@ -16,34 +16,34 @@ export type EnvOverrideApplication = {
 };
 
 /**
- * Declarative list of TODO_CLI_* environment variables mapped to their config paths.
+ * Declarative list of TEA_* environment variables mapped to their config paths.
  */
 export const ENV_OVERRIDES: readonly EnvOverride[] = [
-    {envKey: "TODO_CLI_DATABASE_CLIENT", path: ["database", "client"]},
-    {envKey: "TODO_CLI_DATABASE_CONNECTION_FILENAME", path: ["database", "connection", "filename"]},
-    {envKey: "TODO_CLI_DATABASE_CONNECTION_HOST", path: ["database", "connection", "host"]},
+    {envKey: "TEA_DATABASE_CLIENT", path: ["database", "client"]},
+    {envKey: "TEA_DATABASE_CONNECTION_FILENAME", path: ["database", "connection", "filename"]},
+    {envKey: "TEA_DATABASE_CONNECTION_HOST", path: ["database", "connection", "host"]},
     {
-        envKey: "TODO_CLI_DATABASE_CONNECTION_PORT",
+        envKey: "TEA_DATABASE_CONNECTION_PORT",
         path: ["database", "connection", "port"],
         transform: (raw) => {
             const num = Number(raw);
             return Number.isNaN(num) ? undefined : num;
         },
     },
-    {envKey: "TODO_CLI_DATABASE_CONNECTION_USER", path: ["database", "connection", "user"]},
-    {envKey: "TODO_CLI_DATABASE_CONNECTION_PASSWORD", path: ["database", "connection", "password"]},
-    {envKey: "TODO_CLI_DATABASE_CONNECTION_DATABASE", path: ["database", "connection", "database"]},
-    {envKey: "TODO_CLI_DATABASE_MIGRATIONS_DIRECTORY", path: ["database", "migrations", "directory"]},
+    {envKey: "TEA_DATABASE_CONNECTION_USER", path: ["database", "connection", "user"]},
+    {envKey: "TEA_DATABASE_CONNECTION_PASSWORD", path: ["database", "connection", "password"]},
+    {envKey: "TEA_DATABASE_CONNECTION_DATABASE", path: ["database", "connection", "database"]},
+    {envKey: "TEA_DATABASE_MIGRATIONS_DIRECTORY", path: ["database", "migrations", "directory"]},
     {
-        envKey: "TODO_CLI_DEV",
+        envKey: "TEA_DEV",
         path: ["dev"],
         transform: (raw) => raw === "1" || raw.toLowerCase() === "true",
     },
-    {envKey: "TODO_CLI_LOGGER_LEVEL", path: ["logger", "level"]},
+    {envKey: "TEA_LOGGER_LEVEL", path: ["logger", "level"]},
 ];
 
 /**
- * Applies TODO_CLI_* environment overrides onto a target object.
+ * Applies TEA_* environment overrides onto a target object.
  * @param target - The object to mutate.
  * @param env - The environment variables source (defaults to process.env).
  * @returns Which overrides were applied and which were ignored due to invalid values.

@@ -21,8 +21,8 @@ export type ConfigInit = {
 export const initializeConfig = (): ConfigInit => {
     const xdgConfigHome = process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
         xdgDataHome = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
-        configDir = join(xdgConfigHome, "todo-cli"),
-        dataDir = join(xdgDataHome, "todo-cli"),
+        configDir = join(xdgConfigHome, "tea"),
+        dataDir = join(xdgDataHome, "tea"),
         migrationsDir = fileURLToPath(new URL("../../databases/sqlite/migrations", import.meta.url));
 
     return {
@@ -31,7 +31,7 @@ export const initializeConfig = (): ConfigInit => {
             database: {
                 client: DbClientType.Sqlite,
                 connection: {
-                    filename: join(dataDir, "todo.db"),
+                    filename: join(dataDir, "tea.db"),
                 },
                 migrations: {
                     directory: migrationsDir,

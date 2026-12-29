@@ -1,6 +1,6 @@
-# todo-cli
+# Teapot
 
-CLI de gestion de tickets (todo) en **Node.js + TypeScript**, avec stockage **SQLite** et vocation à générer des documents **Markdown**.
+CLI de gestion de tickets (`tea`) en **Node.js + TypeScript**, avec stockage **SQLite** et vocation à générer des documents **Markdown**.
 
 ## Installation
 
@@ -34,9 +34,9 @@ node dist/index.js
 
 | Commande | Description |
 |----------|-------------|
-| `todo version` | Affiche la version du CLI |
-| `todo type` | Liste les types de tickets en base |
-| `todo type add` | Crée interactivement un type de ticket avec ses champs |
+| `tea version` | Affiche la version du CLI |
+| `tea type` | Liste les types de tickets en base |
+| `tea type add` | Crée interactivement un type de ticket avec ses champs |
 
 ## Stack technique
 

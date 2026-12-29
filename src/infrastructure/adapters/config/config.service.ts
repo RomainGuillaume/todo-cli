@@ -10,17 +10,18 @@ import {Logger} from "../logger/logger";
 import {applyEnvOverrides} from "./env-overrides";
 import {DbClientType} from "../../../core/ports/database/db-client-type.enum";
 
-const DEV_DB_FILENAME = "./dist/db/todo.db";
+const DEV_DB_FILENAME = "./dist/db/tea.db";
 
 /**
  * Configuration loading, saving and resolution service for the CLI.
  *
  * Priority order (lowest to highest):
  *   1. Default values (initializeConfig)
- *   2. User config file (~/.config/todo-cli/config.json)
- *   3. Environment variables (TODO_CLI_*)
+ *   2. User config file (~/.config/tea/config.json)
+ *   3. Project config file (TEA_FILE, or ./.tea.json in the current directory)
+ *   4. Environment variables (TEA_*)
  *
- * DEV mode (TODO_CLI_DEV=1) forces the SQLite file to ./dist/db/todo.db
+ * DEV mode (TEA_DEV=1) forces the SQLite file to ./dist/db/tea.db
  * unless an explicit path has already been provided (config file or env).
  */
 export class ConfigService {
@@ -43,13 +44,26 @@ export class ConfigService {
 
         const {config: merged, configPath} = initializeConfig();
 
-        let explicitFilename = 'TODO_CLI_DATABASE_CONNECTION_FILENAME' in process.env ?
-            Boolean(process.env.TODO_CLI_DATABASE_CONNECTION_FILENAME) : false;
+        let explicitFilename = 'TEA_DATABASE_CONNECTION_FILENAME' in process.env ?
+            Boolean(process.env.TEA_DATABASE_CONNECTION_FILENAME) : false;
 
-        if (fs.existsSync(configPath)) {
+        const globalConfigFound = fs.existsSync(configPath);
+        if (globalConfigFound) {
             explicitFilename = this._mergeFileConfig(merged, configPath) || explicitFilename;
         } else {
             this.logger.debug("No configuration file found, using defaults", {configPath});
+        }
+
+        const projectConfigPath = this._resolveProjectConfigPath();
+        const projectConfigFound = fs.existsSync(projectConfigPath);
+        if (projectConfigFound) {
+            explicitFilename = this._mergeFileConfig(merged, projectConfigPath) || explicitFilename;
+        } else {
+            this.logger.debug("No project configuration file found", {projectConfigPath});
+        }
+
+        if (!globalConfigFound && !projectConfigFound) {
+            this.logger.warn("No configuration found here", {configPath, projectConfigPath});
         }
 
         const {applied, ignored} = applyEnvOverrides(merged);
@@ -86,7 +100,7 @@ export class ConfigService {
 
     /**
      * Persists a partial configuration to the user config file and returns the resolved result.
-     * Creates the ~/.config/todo-cli/ directory if necessary.
+     * Creates the ~/.config/tea/ directory if necessary.
      * @param partial - Configuration fields to persist.
      * @returns The validated configuration merged with defaults, reflecting the persisted state.
      */
@@ -132,6 +146,17 @@ export class ConfigService {
      */
     public getConfigPath(): string {
         return initializeConfig().configPath;
+    }
+
+    /**
+     * Resolves the path to the project-level configuration file.
+     * Uses TEA_FILE if set, otherwise ./.tea.json in the current working directory.
+     * No parent-directory lookup is performed.
+     * @returns The absolute or relative path to look for the project config file.
+     */
+    private _resolveProjectConfigPath(): string {
+        const envPath = process.env.TEA_FILE;
+        return envPath && envPath.length > 0 ? envPath : path.join(process.cwd(), ".tea.json");
     }
 
     /**

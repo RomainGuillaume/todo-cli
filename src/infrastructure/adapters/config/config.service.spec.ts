@@ -5,7 +5,7 @@ import * as path from "node:path";
 
 vi.mock("./default", () => ({
     initializeConfig: () => ({
-        configPath: "/home/test/.config/todo-cli/config.json",
+        configPath: "/home/test/.config/tea/config.json",
         config: {
             database: {
                 client: "sqlite",
@@ -45,20 +45,20 @@ import {configSchema} from "./schema";
 import type {ILoggerPort} from "../../../core/ports/logger/logger-port.interface";
 import {ConfigurationFailureException} from "../../../core/errors/system/configuration/configuration-failure.exception";
 
-const CONFIG_DIR = "/home/test/.config/todo-cli";
+const CONFIG_DIR = "/home/test/.config/tea";
 const CONFIG_PATH = `${CONFIG_DIR}/config.json`;
 
 const TODO_ENV_KEYS = [
-    "TODO_CLI_DATABASE_CLIENT",
-    "TODO_CLI_DATABASE_CONNECTION_FILENAME",
-    "TODO_CLI_DATABASE_CONNECTION_HOST",
-    "TODO_CLI_DATABASE_CONNECTION_PORT",
-    "TODO_CLI_DATABASE_CONNECTION_USER",
-    "TODO_CLI_DATABASE_CONNECTION_PASSWORD",
-    "TODO_CLI_DATABASE_CONNECTION_DATABASE",
-    "TODO_CLI_DATABASE_MIGRATIONS_DIRECTORY",
-    "TODO_CLI_DEV",
-    "TODO_CLI_LOGGER_LEVEL",
+    "TEA_DATABASE_CLIENT",
+    "TEA_DATABASE_CONNECTION_FILENAME",
+    "TEA_DATABASE_CONNECTION_HOST",
+    "TEA_DATABASE_CONNECTION_PORT",
+    "TEA_DATABASE_CONNECTION_USER",
+    "TEA_DATABASE_CONNECTION_PASSWORD",
+    "TEA_DATABASE_CONNECTION_DATABASE",
+    "TEA_DATABASE_MIGRATIONS_DIRECTORY",
+    "TEA_DEV",
+    "TEA_LOGGER_LEVEL",
 ];
 
 const createLogger = () => ({
@@ -187,7 +187,7 @@ describe("ConfigService", () => {
             vi.mocked(fs.readFileSync).mockReturnValue(
                 JSON.stringify({database: {client: "sqlite"}}),
             );
-            vi.stubEnv("TODO_CLI_DATABASE_CLIENT", "postgres");
+            vi.stubEnv("TEA_DATABASE_CLIENT", "postgres");
             const {service, logger} = makeService();
 
             const config = service.load();
@@ -195,35 +195,111 @@ describe("ConfigService", () => {
             expect(config.database.client).toBe("postgres");
             expect(logger.debug).toHaveBeenCalledWith(
                 "Applied environment override",
-                expect.objectContaining({envKey: "TODO_CLI_DATABASE_CLIENT"}),
+                expect.objectContaining({envKey: "TEA_DATABASE_CLIENT"}),
             );
         });
 
         it("logs ignored env overrides when the value is invalid", () => {
-            vi.stubEnv("TODO_CLI_DATABASE_CONNECTION_PORT", "abc");
+            vi.stubEnv("TEA_DATABASE_CONNECTION_PORT", "abc");
             const {service, logger} = makeService();
 
             service.load();
 
             expect(logger.debug).toHaveBeenCalledWith(
                 "Ignored invalid environment override",
-                expect.objectContaining({envKey: "TODO_CLI_DATABASE_CONNECTION_PORT"}),
+                expect.objectContaining({envKey: "TEA_DATABASE_CONNECTION_PORT"}),
             );
+        });
+
+        describe("project configuration layer", () => {
+            const PROJECT_PATH = path.join(process.cwd(), ".tea.json");
+
+            it("merges ./.tea.json over the global config file", () => {
+                vi.mocked(fs.existsSync).mockImplementation(
+                    (p) => p === CONFIG_PATH || p === PROJECT_PATH,
+                );
+                vi.mocked(fs.readFileSync).mockImplementation((p) => {
+                    if (p === CONFIG_PATH) {
+                        return JSON.stringify({
+                            database: {client: "sqlite", connection: {host: "global.local"}},
+                        });
+                    }
+                    if (p === PROJECT_PATH) {
+                        return JSON.stringify({database: {connection: {host: "project.local"}}});
+                    }
+                    throw new Error(`Unexpected path: ${p}`);
+                });
+                const {service} = makeService();
+
+                const config = service.load();
+
+                expect(config.database.connection.host).toBe("project.local");
+            });
+
+            it("uses TEA_FILE instead of ./.tea.json when set", () => {
+                const customPath = "/custom/project-config.json";
+                vi.stubEnv("TEA_FILE", customPath);
+                vi.mocked(fs.existsSync).mockImplementation((p) => p === customPath);
+                vi.mocked(fs.readFileSync).mockImplementation((p) => {
+                    if (p === customPath) {
+                        return JSON.stringify({database: {connection: {host: "custom.local"}}});
+                    }
+                    throw new Error(`Unexpected path: ${p}`);
+                });
+                const {service} = makeService();
+
+                const config = service.load();
+
+                expect(config.database.connection.host).toBe("custom.local");
+            });
+
+            it("does not error when TEA_FILE points to a missing file", () => {
+                vi.stubEnv("TEA_FILE", "/missing/project-config.json");
+                vi.mocked(fs.existsSync).mockReturnValue(false);
+                const {service} = makeService();
+
+                expect(() => service.load()).not.toThrow();
+            });
+
+            it("keeps environment overrides prioritized over the project file", () => {
+                vi.mocked(fs.existsSync).mockImplementation((p) => p === PROJECT_PATH);
+                vi.mocked(fs.readFileSync).mockReturnValue(
+                    JSON.stringify({database: {client: "sqlite"}}),
+                );
+                vi.stubEnv("TEA_DATABASE_CLIENT", "postgres");
+                const {service} = makeService();
+
+                const config = service.load();
+
+                expect(config.database.client).toBe("postgres");
+            });
+
+            it("warns when neither the global nor the project configuration file exists", () => {
+                vi.mocked(fs.existsSync).mockReturnValue(false);
+                const {service, logger} = makeService();
+
+                service.load();
+
+                expect(logger.warn).toHaveBeenCalledWith(
+                    "No configuration found here",
+                    expect.objectContaining({configPath: CONFIG_PATH}),
+                );
+            });
         });
 
         describe("DEV mode", () => {
             it("forces the DEV database filename when no explicit filename is set", () => {
-                vi.stubEnv("TODO_CLI_DEV", "1");
+                vi.stubEnv("TEA_DEV", "1");
                 const {service, logger} = makeService();
 
                 const config = service.load();
 
                 expect(config.database.connection.filename).toBe(
-                    path.resolve("./dist/db/todo.db"),
+                    path.resolve("./dist/db/tea.db"),
                 );
                 expect(logger.debug).toHaveBeenCalledWith(
                     "DEV mode forced database filename",
-                    {filename: path.resolve("./dist/db/todo.db")},
+                    {filename: path.resolve("./dist/db/tea.db")},
                 );
             });
 
@@ -234,7 +310,7 @@ describe("ConfigService", () => {
                         database: {connection: {filename: "/custom/db.sqlite"}},
                     }),
                 );
-                vi.stubEnv("TODO_CLI_DEV", "1");
+                vi.stubEnv("TEA_DEV", "1");
                 const {service} = makeService();
 
                 const config = service.load();
@@ -243,8 +319,8 @@ describe("ConfigService", () => {
             });
 
             it("does not force the filename when the environment sets one", () => {
-                vi.stubEnv("TODO_CLI_DEV", "1");
-                vi.stubEnv("TODO_CLI_DATABASE_CONNECTION_FILENAME", "/env/db.sqlite");
+                vi.stubEnv("TEA_DEV", "1");
+                vi.stubEnv("TEA_DATABASE_CONNECTION_FILENAME", "/env/db.sqlite");
                 const {service} = makeService();
 
                 const config = service.load();

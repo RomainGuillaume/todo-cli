@@ -9,8 +9,8 @@ const mask = (value: string | undefined): string | undefined =>
 	value ? "********" : value;
 
 /**
- * `todo config` command: reads and initializes configuration stored
- * on the machine (~/.config/todo-cli/config.json).
+ * `tea config` command: reads and initializes configuration stored
+ * on the machine (~/.config/tea/config.json).
  *
  * No database is required.
  */

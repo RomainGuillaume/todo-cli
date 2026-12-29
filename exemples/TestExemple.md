@@ -1,13 +1,3 @@
----
-title: Mon document
-author: Jane Smith
-date: 2024-01-15
-tags: [documentation, guide]
-hidden_vars:
-  internal_id: 12345
-  revision: 3
----
-
 # Mon fichier Todo
 
 ## `Cksjdg457` Ma section
@@ -23,50 +13,50 @@ hidden_vars:
 ```typescript
 // Base "TicketFieldTypeEnum"
 export enum TicketFieldTypeEnum {
-  STRING = 1,
-  NUMBER = 2,
-  BOOLEAN = 3,
-  DATE = 3,
-  CODE = 3,
+    STRING = 1,
+    NUMBER = 2,
+    BOOLEAN = 3,
+    DATE = 3,
+    CODE = 3,
 }
 
 // Base "TicketField"
 export type TicketField = {
-  "type": TicketFieldTypeEnum;
-  "content": any;
+    "type": TicketFieldTypeEnum;
+    "content": any;
 };
 
 // Enum "TicketTypeColorEnum"
 export enum TicketTypeColorEnum {
-  RED = "red",
-  ORANGE = "orange",
-  YELLOW = "yellow",
-  GREEN = "green",
-  BLUE = "blue",
-  PURPLE = "purple",
-  BROWN = "brown",
-  WHITE = "white",
-  BLACK = "black",
+    RED = "red",
+    ORANGE = "orange",
+    YELLOW = "yellow",
+    GREEN = "green",
+    BLUE = "blue",
+    PURPLE = "purple",
+    BROWN = "brown",
+    WHITE = "white",
+    BLACK = "black",
 }
 
 // Base "TicketType"
 export type TicketType = {
-  "id": string;
-  "color": TicketTypeColorEnum;
-  "name": string;
+    "id": string;
+    "color": TicketTypeColorEnum;
+    "name": string;
 };
 
 // Base "Ticket"
 export type Ticket = {
-  "type": TicketType;
-  "id": string;
-  "status": boolean;
-  "title": string;
-  "content": string;
-  "fields": TicketField[];
-  "children": {
-    [x: string]: string[];
-  };
+    "type": TicketType;
+    "id": string;
+    "status": boolean;
+    "title": string;
+    "content": string;
+    "fields": TicketField[];
+    "children": {
+        [x: string]: string[];
+    };
 };
 ```
 
@@ -105,7 +95,7 @@ todo cat E00010
 #### Epic
 
 | **Type**    | **`🟪 Epic`**                             |
-| ----------- | ----------------------------------------- |
+|-------------|-------------------------------------------|
 | **ID**      | _`E00010`_                                |
 | **Status**  | ✅                                        |
 | **Title**   | Je dois faire cela                        |
@@ -128,7 +118,7 @@ todo cat E00010
 ### Exemple Ticket type "UserStory"
 
 | **Type**    | `🟩 UserStory`                            |
-| ----------- | ----------------------------------------- |
+|-------------|-------------------------------------------|
 | **ID**      | `Cksjdg457`                               |
 | **Status**  | ✅                                        |
 | **Title**   | Je dois faire cela                        |
@@ -140,9 +130,11 @@ todo cat E00010
 ### Exemple Ticket type "Task"
 
 | **Type**    | `🟦 Task`                                 |
-| ----------- | ----------------------------------------- |
+|-------------|-------------------------------------------|
 | **ID**      | `Cksjdg457`                               |
 | **Status**  | ✅                                        |
 | **Title**   | Je dois faire cela                        |
 | **Desc**    | Lorem **ipsum** dolrem istu gaya de loras |
 | **Planned** | `📅2025-09-30`                            |
+
+ 

@@ -12,7 +12,7 @@ import {TicketFieldTypeEnum} from "../../core/entities/ticket-field/ticket-field
 
 let home: string;
 beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), "todo-cli-"));
+    home = mkdtempSync(join(tmpdir(), "tea-"));
 });
 afterEach(() => rmSync(home, {recursive: true, force: true}));
 
@@ -24,23 +24,23 @@ function run(...args: string[]) {
             PATH: process.env.PATH,
             XDG_CONFIG_HOME: home,
             XDG_DATA_HOME: home,
-            TODO_CLI_DATABASE_CONNECTION_PASSWORD: "test-secret",
+            TEA_DATABASE_CONNECTION_PASSWORD: "test-secret",
         },
     }).trim();
 }
 
 it("runs version and config without opening SQLite or exposing credentials", () => {
-    expect(run("version")).toMatch(/^todo-cli \d/);
+    expect(run("version")).toMatch(/^teapot \d/);
     run("config", "init");
-    const file = readFileSync(join(home, "todo-cli/config.json"), "utf8");
+    const file = readFileSync(join(home, "tea/config.json"), "utf8");
     expect(file).not.toContain("test-secret");
     expect(JSON.parse(run("config", "show")).database.connection.password).toBe("********");
-    expect(existsSync(join(home, "todo-cli/todo.db"))).toBe(false);
+    expect(existsSync(join(home, "tea/tea.db"))).toBe(false);
 });
 
 it("initializes and reopens SQLite for type", () => {
     expect(run("type")).toBe("[]");
-    expect(existsSync(join(home, "todo-cli/todo.db"))).toBe(true);
+    expect(existsSync(join(home, "tea/tea.db"))).toBe(true);
     expect(run("type")).toBe("[]");
 });
 
