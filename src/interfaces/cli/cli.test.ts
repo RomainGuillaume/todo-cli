@@ -1,0 +1,65 @@
+import {execFileSync} from "node:child_process";
+import {existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {afterEach, beforeEach, expect, it} from "vitest";
+import {DbSqliteClient} from "../../infrastructure/databases/sqlite/db-sqlite-client";
+import {Logger} from "../../infrastructure/adapters/logger/logger";
+import {TicketFieldRepository} from "../../infrastructure/databases/sqlite/repositories/ticket-field.repository";
+import {TicketTypeRepository} from "../../infrastructure/databases/sqlite/repositories/ticket-type.repository";
+import {TicketTypeColorEnum} from "../../core/entities/ticket-type/ticket-type-color.enum";
+import {TicketFieldTypeEnum} from "../../core/entities/ticket-field/ticket-field-type.enum";
+
+let home: string;
+beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "tea-"));
+});
+afterEach(() => rmSync(home, {recursive: true, force: true}));
+
+function run(...args: string[]) {
+    return execFileSync(process.execPath, ["--import", "tsx", "src/index.ts", ...args], {
+        encoding: "utf8",
+        timeout: 5000,
+        env: {
+            PATH: process.env.PATH,
+            XDG_CONFIG_HOME: home,
+            XDG_DATA_HOME: home,
+            TEA_DATABASE_CONNECTION_PASSWORD: "test-secret",
+        },
+    }).trim();
+}
+
+it("runs version and config without opening SQLite or exposing credentials", () => {
+    expect(run("version")).toMatch(/^teapot \d/);
+    run("config", "init");
+    const file = readFileSync(join(home, "tea/config.json"), "utf8");
+    expect(file).not.toContain("test-secret");
+    expect(JSON.parse(run("config", "show")).database.connection.password).toBe("********");
+    expect(existsSync(join(home, "tea/tea.db"))).toBe(false);
+});
+
+it("initializes and reopens SQLite for type", () => {
+    expect(run("type")).toBe("[]");
+    expect(existsSync(join(home, "tea/tea.db"))).toBe(true);
+    expect(run("type")).toBe("[]");
+});
+
+it("persists fields with their parent type in SQLite", async () => {
+    const logger = new Logger("test");
+    const db = new DbSqliteClient(logger, {connection: {filename: ":memory:"}});
+    try {
+        await db.ensureReady();
+        const parent = await new TicketTypeRepository(logger, db).create({
+            name: "Bug", color: TicketTypeColorEnum.RED,
+        });
+        const field = await new TicketFieldRepository(logger, db).create({
+            label: "Title", ticketTypeId: parent.id, required: true,
+            type: TicketFieldTypeEnum.STRING,
+            content: {_value: null},
+        });
+        expect(field.ticketTypeId).toBe(parent.id);
+        expect(field.required).toBe(true);
+    } finally {
+        await db.destroy();
+    }
+});

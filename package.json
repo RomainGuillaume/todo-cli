@@ -1,11 +1,11 @@
 {
-  "name": "todo-cli",
+  "name": "teapot",
   "version": "1.0.0",
-  "description": "A Todo CLI - gestion de tickets en Markdown via CLI Node.js",
+  "description": "Teapot - gestion de tickets en Markdown via CLI Node.js",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
-    "todo": "dist/index.js"
+    "tea": "dist/index.js"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
