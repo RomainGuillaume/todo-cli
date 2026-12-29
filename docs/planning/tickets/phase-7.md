@@ -1,6 +1,6 @@
 # Phase 7 — Utilitaire CLI commun : formats de sortie et filtres
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [2](../lots/lot-2-socle-organisationnel.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-7.md`
 

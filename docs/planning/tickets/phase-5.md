@@ -1,6 +1,6 @@
 # Phase 5 — Entité et persistance Project
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [2](../lots/lot-2-socle-organisationnel.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-5.md`
 

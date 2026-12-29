@@ -194,6 +194,9 @@ export class ConfigService {
         if (fileConfig.logger !== undefined) {
             target.logger = {...target.logger, ...fileConfig.logger};
         }
+        if (fileConfig.currentUserId !== undefined) {
+            target.currentUserId = fileConfig.currentUserId;
+        }
 
         this.logger.debug("Configuration file loaded", {configPath});
         return Boolean(fileConfig.database?.connection?.filename);

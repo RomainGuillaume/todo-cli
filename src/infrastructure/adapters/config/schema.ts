@@ -72,6 +72,7 @@ export const configSchema = z.object({
     logger: loggerSchema,
     database: databaseSchema,
     dev: z.boolean().default(false),
+    currentUserId: z.coerce.number().int().positive().optional(),
 });
 
 export type ConfigSchema = z.infer<typeof configSchema>;

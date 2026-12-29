@@ -2,6 +2,9 @@ import {Command} from "commander";
 import pkg from "../../../package.json" with {type: "json"};
 import {versionCommand} from "./commands/version/version.command";
 import {ticketTypeCommand} from "./commands/ticket-type/ticket-type.command";
+import {organizationCommand} from "./commands/organization/organization.command";
+import {projectCommand} from "./commands/project/project.command";
+import {userCommand} from "./commands/user/user.command";
 import {configCommand} from "./commands/config/config.command";
 import {installDbReadyHook} from "./hooks/db-ready.hook.js";
 import {withoutDatabase} from "./utils/database-aware.js";
@@ -17,6 +20,9 @@ export const initializeCli = async (): Promise<Command> => {
         .version(pkg.version)
         .description(pkg.description)
         .addCommand(ticketTypeCommand)
+        .addCommand(organizationCommand)
+        .addCommand(projectCommand)
+        .addCommand(userCommand)
         .addCommand(withoutDatabase(versionCommand))
         .addCommand(withoutDatabase(configCommand));
 
