@@ -73,6 +73,7 @@ export const configSchema = z.object({
     database: databaseSchema,
     dev: z.boolean().default(false),
     currentUserId: z.coerce.number().int().positive().optional(),
+    ticketTypeTemplate: optionalNonEmptyString,
 });
 
 export type ConfigSchema = z.infer<typeof configSchema>;

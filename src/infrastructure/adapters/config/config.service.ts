@@ -54,7 +54,7 @@ export class ConfigService {
             this.logger.debug("No configuration file found, using defaults", {configPath});
         }
 
-        const projectConfigPath = this._resolveProjectConfigPath();
+        const projectConfigPath = this.getProjectConfigPath();
         const projectConfigFound = fs.existsSync(projectConfigPath);
         if (projectConfigFound) {
             explicitFilename = this._mergeFileConfig(merged, projectConfigPath) || explicitFilename;
@@ -105,10 +105,49 @@ export class ConfigService {
      * @returns The validated configuration merged with defaults, reflecting the persisted state.
      */
     public async save(partial: Partial<Config>): Promise<Config> {
-        this.logger.debug("Saving configuration", {keys: Object.keys(partial)});
+        return this._persist(this.getConfigPath(), partial);
+    }
 
-        const {configPath} = initializeConfig(),
-            configDirPath = path.dirname(configPath);
+    /**
+     * Persists a partial configuration to the project config file (TEA_FILE, or
+     * ./.tea.json in the current directory) and returns the resolved result.
+     * @param partial - Configuration fields to persist.
+     * @returns The validated configuration merged with defaults, reflecting the persisted state.
+     */
+    public async saveProject(partial: Partial<Config>): Promise<Config> {
+        return this._persist(this.getProjectConfigPath(), partial);
+    }
+
+    /**
+     * Returns the path to the user configuration file.
+     * @returns The config file path.
+     */
+    public getConfigPath(): string {
+        return initializeConfig().configPath;
+    }
+
+    /**
+     * Resolves the path to the project-level configuration file.
+     * Uses TEA_FILE if set, otherwise ./.tea.json in the current working directory.
+     * No parent-directory lookup is performed.
+     * @returns The absolute or relative path to look for the project config file.
+     */
+    public getProjectConfigPath(): string {
+        const envPath = process.env.TEA_FILE;
+        return envPath && envPath.length > 0 ? envPath : path.join(process.cwd(), ".tea.json");
+    }
+
+    /**
+     * Persists a partial configuration to the given config file and returns the resolved result.
+     * Creates the parent directory if necessary.
+     * @param configPath - Absolute or relative path of the config file to write.
+     * @param partial - Configuration fields to persist.
+     * @returns The validated configuration merged with defaults, reflecting the persisted state.
+     */
+    private async _persist(configPath: string, partial: Partial<Config>): Promise<Config> {
+        this.logger.debug("Saving configuration", {keys: Object.keys(partial), configPath});
+
+        const configDirPath = path.dirname(configPath);
 
         if (!fs.existsSync(configDirPath)) {
             await fsp.mkdir(configDirPath, {recursive: true});
@@ -138,25 +177,6 @@ export class ConfigService {
         this.logger.info("Configuration saved", {configPath});
 
         return result.data as Config;
-    }
-
-    /**
-     * Returns the path to the user configuration file.
-     * @returns The config file path.
-     */
-    public getConfigPath(): string {
-        return initializeConfig().configPath;
-    }
-
-    /**
-     * Resolves the path to the project-level configuration file.
-     * Uses TEA_FILE if set, otherwise ./.tea.json in the current working directory.
-     * No parent-directory lookup is performed.
-     * @returns The absolute or relative path to look for the project config file.
-     */
-    private _resolveProjectConfigPath(): string {
-        const envPath = process.env.TEA_FILE;
-        return envPath && envPath.length > 0 ? envPath : path.join(process.cwd(), ".tea.json");
     }
 
     /**

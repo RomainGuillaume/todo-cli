@@ -6,6 +6,7 @@ import {organizationCommand} from "./commands/organization/organization.command"
 import {projectCommand} from "./commands/project/project.command";
 import {userCommand} from "./commands/user/user.command";
 import {configCommand} from "./commands/config/config.command";
+import {initCommand} from "./commands/init/init.command.js";
 import {installDbReadyHook} from "./hooks/db-ready.hook.js";
 import {withoutDatabase} from "./utils/database-aware.js";
 import {DbContext} from "../../infrastructure/databases/db-context.js";
@@ -24,7 +25,8 @@ export const initializeCli = async (): Promise<Command> => {
         .addCommand(projectCommand)
         .addCommand(userCommand)
         .addCommand(withoutDatabase(versionCommand))
-        .addCommand(withoutDatabase(configCommand));
+        .addCommand(withoutDatabase(configCommand))
+        .addCommand(initCommand);
 
     installDbReadyHook(program);
     try {
