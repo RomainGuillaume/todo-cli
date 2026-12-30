@@ -3,6 +3,7 @@ import chalk from "chalk";
 import {Marked} from "marked";
 import {markedTerminal} from "marked-terminal";
 import {TicketFieldTypeEnum} from "../../../core/entities/ticket-field/ticket-field-type.enum.js";
+import {escapeTableCell} from "./markdown-table.js";
 
 export type OutputFormat = "table" | "json" | "markdown" | "md";
 
@@ -83,7 +84,7 @@ function formatAsJson(rows: Record<string, unknown>[], columns: string[]): strin
 function formatAsMarkdown(rows: Record<string, unknown>[], columns: string[]): string {
 	const header = `| ${columns.join(" | ")} |`;
 	const separator = `| ${columns.map(() => "---").join(" | ")} |`;
-	const lines = rows.map((row) => `| ${columns.map((column) => toCell(row[column])).join(" | ")} |`);
+	const lines = rows.map((row) => `| ${columns.map((column) => escapeTableCell(toCell(row[column]))).join(" | ")} |`);
 
 	return [header, separator, ...lines].join("\n");
 }

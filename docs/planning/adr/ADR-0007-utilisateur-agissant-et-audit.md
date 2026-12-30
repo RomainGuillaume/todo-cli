@@ -49,3 +49,9 @@ en config CLI par `tea init` (à la façon d'un `git config user.*` global, un s
 - Phase 45 ajoute la commande de changement d'utilisateur actif.
 - Un futur lot « API » pourra fournir une autre implémentation d'`ActingUserPort` sans migration supplémentaire
   sur les entités.
+
+## Addendum (phase 53)
+Le point 4 est précisé : le nom du créateur et du dernier modificateur est affiché par `cat`/`show` pour les six
+modèles, et exporté par `export --json` pour tous. En `export --md`, seul le ticket l'affiche (lignes de métadonnées
+ignorées par `apply`) ; pour `type`, `org`, `project`, `status` et `user`, le Markdown reste un tableau mono-ligne
+strictement égal au schéma d'entrée relu par `apply` (ADR-0006 point 4) et ne porte donc pas l'audit.

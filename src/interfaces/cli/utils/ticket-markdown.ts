@@ -1,3 +1,5 @@
+import {splitTableCells, unescapeTableCell} from "./markdown-table.js";
+
 /**
  * Raised when a Markdown document does not match the `ticket` contract
  * produced by `renderTicketMarkdown` (ADR-0006 point 4).
@@ -39,10 +41,7 @@ const TABLE_SEPARATOR_CELL = /^:?-+:?$/;
  * @returns The cells of the row.
  */
 function splitTableRow(line: string): string[] {
-	return line
-		.slice(1, -1)
-		.split(/(?<!\\)\|/)
-		.map(cell => cell.trim());
+	return splitTableCells(line.slice(1, -1));
 }
 
 /**
@@ -133,7 +132,8 @@ export function parseTicketMarkdown(raw: string): ParsedTicketMarkdown {
 			throw new TicketMarkdownError(`Expected a "| **Label** | value |" row, got: "${line}"`);
 		}
 
-		const [, label, value] = match;
+		const label = unescapeTableCell(match[1]);
+		const value = unescapeTableCell(match[2]);
 
 		switch (label) {
 			case "Type":

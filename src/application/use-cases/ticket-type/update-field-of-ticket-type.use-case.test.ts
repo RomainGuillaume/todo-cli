@@ -105,18 +105,28 @@ describe("UpdateFieldOfTicketTypeUseCase", () => {
 		expect(ticketRepository.update).not.toHaveBeenCalled();
 	});
 
-	it("gives the default value to tickets of the type that have no value when the field becomes required", async () => {
+	it("gives the default value to tickets of the type that have no entry when the field becomes required", async () => {
 		const empty = makeTicket({id: 10, fields: {other: 1}});
-		const nullValue = makeTicket({id: 11, fields: {severity: null}});
 		const filled = makeTicket({id: 12, fields: {severity: "low"}});
 		const otherType = makeTicket({id: 20, ticketTypeId: 2, fields: {}});
-		const {useCase, ticketRepository} = setup(makeField({}), [empty, nullValue, filled, otherType]);
+		const {useCase, ticketRepository} = setup(makeField({}), [empty, filled, otherType]);
 
 		await useCase.execute(5, {required: true, defaultValue: "medium"});
 
-		expect(ticketRepository.update).toHaveBeenCalledTimes(2);
+		expect(ticketRepository.update).toHaveBeenCalledTimes(1);
 		expect(ticketRepository.update).toHaveBeenCalledWith(10, {fields: {other: 1, severity: "medium"}, broken: false});
-		expect(ticketRepository.update).toHaveBeenCalledWith(11, {fields: {severity: "medium"}, broken: false});
+	});
+
+	it("keeps an explicit null value and only fills the missing keys when the field becomes required (B5, ADR-0008)", async () => {
+		const missingKey = makeTicket({id: 10, fields: {other: 1}});
+		const explicitNull = makeTicket({id: 11, fields: {severity: null}});
+		const {useCase, ticketRepository} = setup(makeField({}), [missingKey, explicitNull]);
+
+		await useCase.execute(5, {required: true, defaultValue: "medium"});
+
+		expect(ticketRepository.update).toHaveBeenCalledTimes(1);
+		expect(ticketRepository.update).toHaveBeenCalledWith(10, {fields: {other: 1, severity: "medium"}, broken: false});
+		expect(ticketRepository.update).not.toHaveBeenCalledWith(11, expect.anything());
 	});
 
 	it("does not convert the stored values when the type changes", async () => {

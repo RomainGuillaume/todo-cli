@@ -138,3 +138,24 @@ describe("parseTicketMarkdown", () => {
 		expect(() => parseTicketMarkdown(`${head}${table}| bug | abc | x |`)).toThrow(/Invalid relation row/);
 	});
 });
+
+describe("pipes and backslashes in a ticket's cells (B4)", () => {
+	it("round-trips a title, a field value and a related ticket title holding `|` and `\\`", () => {
+		const tricky = {...ticket, title: "a | b \\ c\\", fields: {severity: "x | y\\|z"}};
+		const markdown = renderTicketMarkdown(tricky, type, status, [
+			{id: 1, name: "severity", label: "Severity", required: false, type: 1, content: {_value: null}, ticketTypeId: 1, createdAt: new Date(), updatedAt: new Date()},
+		], [
+			{relationName: "blocks", ticket: {...ticket, id: 7, title: "Other | ticket"}},
+		]);
+
+		expect(markdown).toContain("| **Title** | a \\| b \\\\ c\\\\ |");
+		expect(markdown).toContain("Other \\| ticket");
+		expect(markdown).not.toContain("Other \\\\\\| ticket");
+
+		const parsed = parseTicketMarkdown(markdown);
+
+		expect(parsed.title).toBe("a | b \\ c\\");
+		expect(parsed.fieldLabels).toEqual({Severity: "x | y\\|z"});
+		expect(parsed.relations).toEqual([{relationName: "blocks", childTicketId: 7}]);
+	});
+});

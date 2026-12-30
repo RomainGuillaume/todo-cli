@@ -62,3 +62,26 @@ describe("markdownTableToObject", () => {
 		expect(() => markdownTableToObject(content, schema)).toThrow(/unknown column\(s\): extra/);
 	});
 });
+
+describe("escaped pipes and backslashes (B4)", () => {
+	it("keeps an escaped pipe inside its cell", () => {
+		const content = "| id | title |\n|---|---|\n| 1 | a \\| b |";
+
+		expect(parseMarkdownTable(content)).toEqual({columns: ["id", "title"], row: {id: "1", title: "a | b"}});
+	});
+
+	it("still splits on an unescaped pipe that follows an escaped backslash", () => {
+		const content = "| id | title |\n|---|---|\n| 1 | a\\\\| b |";
+
+		// `a\\` is an escaped backslash, so the following `|` is a real separator: 3 cells for 2 columns.
+		expect(() => parseMarkdownTable(content)).toThrow(/found 3/);
+	});
+
+	it("reads back exactly what formatRows wrote, whatever pipes and backslashes the value holds", () => {
+		for (const name of ["A | B", "A\\", "a\\|b", "C:\\dir\\", "||", "\\\\|"]) {
+			const markdown = formatRows([{name}], ["name"], {format: "md"});
+
+			expect(parseMarkdownTable(markdown).row.name, name).toBe(name);
+		}
+	});
+});

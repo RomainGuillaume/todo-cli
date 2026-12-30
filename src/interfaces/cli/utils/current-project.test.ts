@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {select} from "@inquirer/prompts";
+import chalk from "chalk";
 import type {ProjectRepository} from "../../../infrastructure/databases/sqlite/repositories/project.repository";
 import {resolveCurrentProject, resolveCurrentProjectOrPrompt, resolveTicketListScope} from "./current-project";
 
@@ -97,6 +98,56 @@ describe("resolveCurrentProjectOrPrompt", () => {
         expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), undefined, "gone")).toBeNull();
         expect(select).not.toHaveBeenCalled();
         expect(process.exitCode).toBe(1);
+    });
+});
+
+describe("resolveCurrentProjectOrPrompt announcement (A1)", () => {
+    let logs: ReturnType<typeof vi.spyOn>;
+    let previousLevel: typeof chalk.level;
+
+    beforeEach(() => {
+        vi.mocked(select).mockReset();
+        logs = vi.spyOn(console, "log").mockImplementation(() => undefined);
+        previousLevel = chalk.level;
+        chalk.level = 1;
+    });
+    afterEach(() => {
+        logs.mockRestore();
+        chalk.level = previousLevel;
+    });
+
+    it("announces, in gray, a project taken from the preference", async () => {
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), undefined, "web")).toEqual(web);
+
+        expect(logs).toHaveBeenCalledTimes(1);
+        expect(logs).toHaveBeenCalledWith(chalk.gray('Using project "web" (current preference)'));
+        expect(String(logs.mock.calls[0][0])).toContain("\u001B[90mUsing project \"web\" (current preference)");
+    });
+
+    it("announces nothing for an explicit --project, even when a preference is set", async () => {
+        await resolveCurrentProjectOrPrompt(repositoryOf(core, web), "core", "web");
+
+        expect(logs).not.toHaveBeenCalled();
+    });
+
+    it("announces nothing when the project is chosen by prompt", async () => {
+        vi.mocked(select).mockResolvedValue(web);
+
+        await resolveCurrentProjectOrPrompt(repositoryOf(core, web, other));
+
+        expect(logs).not.toHaveBeenCalled();
+    });
+
+    it("announces nothing for the implicit single project", async () => {
+        await resolveCurrentProjectOrPrompt(repositoryOf(core));
+
+        expect(logs).not.toHaveBeenCalled();
+    });
+
+    it("announces nothing when the preferred project no longer exists", async () => {
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), undefined, "gone")).toBeNull();
+
+        expect(logs).not.toHaveBeenCalled();
     });
 });
 

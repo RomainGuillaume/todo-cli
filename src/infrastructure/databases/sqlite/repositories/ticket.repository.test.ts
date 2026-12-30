@@ -175,7 +175,7 @@ describe("TicketRepository (SQLite integration)", () => {
         void organization;
     });
 
-    it("adds, lists and removes a child ticket relation", async () => {
+    it("adds, lists and removes a ticket relation", async () => {
         const {project, ticketType, status} = await seed();
         const repository = new TicketRepository(logger, db, actingUser);
 

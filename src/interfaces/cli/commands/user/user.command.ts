@@ -4,6 +4,7 @@ import {extname, resolve as resolvePath} from "node:path";
 import {createCommand} from "../../utils/command-factory.js";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
+import {grayHint} from "../../utils/prompt-style.js";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
@@ -223,7 +224,7 @@ const createUserCommand = createCommand()
                 : await select({
                     message: "Which organization does this user belong to?",
                     choices: organizations.map(candidate => ({
-                        name: `${candidate.name} (${candidate.slug})`,
+                        name: `${candidate.name} ${grayHint(`(${candidate.slug})`)}`,
                         value: candidate,
                     })),
                 });
@@ -302,6 +303,14 @@ const removeUserCommand = createCommand()
         const user = await resolveSingleUser(userRepository, idOrName);
 
         if (!user) {
+            return;
+        }
+
+        if (new ConfigService().load().currentUserId === user.id) {
+            console.error(chalk.red(
+                `Error: "${user.name}" is the active user and cannot be removed. Run "tea user use <other user>" first.`,
+            ));
+            process.exitCode = 1;
             return;
         }
 

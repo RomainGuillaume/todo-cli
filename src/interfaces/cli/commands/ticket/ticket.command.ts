@@ -18,10 +18,11 @@ import {
 } from "../../../../infrastructure/databases/sqlite/repositories/ticket-field.repository.js";
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
-import {resolveCurrentProject, resolveCurrentProjectOrPrompt, resolveTicketListScope} from "../../utils/current-project.js";
+import {resolveCurrentProjectOrPrompt, resolveTicketListScope} from "../../utils/current-project.js";
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
+import {escapeTableCell} from "../../utils/markdown-table.js";
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, type FieldValueStyle, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
@@ -213,7 +214,7 @@ async function renderRows(rows: Record<string, unknown>[] | ((style: FieldValueS
 /**
  * Renders a ticket's detail as Markdown, loosely inspired by
  * `exemples/TestExemple.md` (summary table, "Content" section, one
- * section per child relation) — not a character-for-character
+ * section per relation name) — not a character-for-character
  * reproduction, per the ticket's acceptance criteria.
  * @param ticket - The ticket to render.
  * @param type - The ticket's type.
@@ -235,22 +236,22 @@ export function renderTicketMarkdown(
 ): string {
     const lines: string[] = [];
 
-    lines.push(`| **Type** | ${type ? `${COLOR_EMOJI[type.color]} ${type.name}` : ticket.ticketTypeId} |`);
+    lines.push(`| **Type** | ${escapeTableCell(type ? `${COLOR_EMOJI[type.color]} ${type.name}` : String(ticket.ticketTypeId))} |`);
     lines.push("|---|---|");
     lines.push(`| **ID** | \`${ticket.id}\` |`);
-    lines.push(`| **Status** | ${status ? `${status.icon} ${status.name}` : ticket.statusId} |`);
-    lines.push(`| **Title** | ${ticket.title} |`);
+    lines.push(`| **Status** | ${escapeTableCell(status ? `${status.icon} ${status.name}` : String(ticket.statusId))} |`);
+    lines.push(`| **Title** | ${escapeTableCell(ticket.title)} |`);
 
     for (const [key, value] of Object.entries(ticket.fields)) {
         const field = fields.find(candidate => candidate.name === key);
-        lines.push(`| **${field?.label ?? key}** | ${String(value)} |`);
+        lines.push(`| **${escapeTableCell(field?.label ?? key)}** | ${escapeTableCell(String(value))} |`);
     }
 
     if (audit) {
         lines.push(`| **${CREATED_AT_LABEL}** | ${formatAuditDate(ticket.createdAt)} |`);
-        lines.push(`| **${CREATED_BY_LABEL}** | ${audit.createdBy} |`);
+        lines.push(`| **${CREATED_BY_LABEL}** | ${escapeTableCell(audit.createdBy)} |`);
         lines.push(`| **${UPDATED_AT_LABEL}** | ${formatAuditDate(ticket.updatedAt)} |`);
-        lines.push(`| **${UPDATED_BY_LABEL}** | ${audit.updatedBy} |`);
+        lines.push(`| **${UPDATED_BY_LABEL}** | ${escapeTableCell(audit.updatedBy)} |`);
     }
 
     lines.push("");
@@ -267,11 +268,7 @@ export function renderTicketMarkdown(
 
         const rows = relations
             .filter(candidate => candidate.relationName === relationName)
-            .map(relation => {
-                const row = toDisplayRow(relation.ticket, lookups.types, lookups.statuses, [], []);
-
-                return {...row, title: String(row.title).replaceAll("|", "\\|")};
-            });
+            .map(relation => toDisplayRow(relation.ticket, lookups.types, lookups.statuses, [], []));
 
         lines.push(formatRows(rows, RELATED_TICKET_COLUMNS, {format: "md"}));
     }

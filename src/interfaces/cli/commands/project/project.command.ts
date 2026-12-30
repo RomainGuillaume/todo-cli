@@ -5,6 +5,7 @@ import {createCommand} from "../../utils/command-factory.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
+import {grayHint} from "../../utils/prompt-style.js";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
@@ -330,7 +331,7 @@ const createProjectCommand = createCommand()
                 : await select({
                     message: "Which organization does this project belong to?",
                     choices: organizations.map(candidate => ({
-                        name: `${candidate.name} (${candidate.slug})`,
+                        name: `${candidate.name} ${grayHint(`(${candidate.slug})`)}`,
                         value: candidate,
                     })),
                 });

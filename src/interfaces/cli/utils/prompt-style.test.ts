@@ -13,8 +13,8 @@ describe("grayHint", () => {
 		chalk.level = 1;
 
 		try {
-			expect(grayHint("(optional)")).toBe(chalk.gray("(optional)"));
-			expect(grayHint("(optional)")).not.toBe("(optional)");
+			// ESC[90m = bright black (gray), ESC[39m = default foreground color.
+			expect(grayHint("(optional)")).toBe("\u001B[90m(optional)\u001B[39m");
 		} finally {
 			chalk.level = previous;
 		}

@@ -8,7 +8,7 @@ import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repo
 type Ends = {
     ticketRepository: TicketRepository;
     parentId: number;
-    childId: number;
+    relatedId: number;
 };
 
 /**
@@ -37,7 +37,7 @@ async function resolveEnds(ticketId: string, relatedTicketId: string): Promise<E
         }
     }
 
-    return {ticketRepository, parentId: Number(ticketId), childId: Number(relatedTicketId)};
+    return {ticketRepository, parentId: Number(ticketId), relatedId: Number(relatedTicketId)};
 }
 
 const addTicketRelationCommand = createCommand()
@@ -55,15 +55,15 @@ const addTicketRelationCommand = createCommand()
 
         const existing = await ends.ticketRepository.listRelations(ends.parentId);
 
-        if (existing.some(relation => relation.relationName === relationName && relation.ticket.id === ends.childId)) {
-            console.error(chalk.red(`Error: ticket #${ends.parentId} already has relation "${relationName}" with ticket #${ends.childId}`));
+        if (existing.some(relation => relation.relationName === relationName && relation.ticket.id === ends.relatedId)) {
+            console.error(chalk.red(`Error: ticket #${ends.parentId} already has relation "${relationName}" with ticket #${ends.relatedId}`));
             process.exitCode = 1;
             return;
         }
 
-        await ends.ticketRepository.addRelation(ends.parentId, ends.childId, relationName);
+        await ends.ticketRepository.addRelation(ends.parentId, ends.relatedId, relationName);
 
-        console.log(chalk.cyan(`✔ - Relation "${relationName}" added from ticket #${ends.parentId} to ticket #${ends.childId}`));
+        console.log(chalk.cyan(`✔ - Relation "${relationName}" added from ticket #${ends.parentId} to ticket #${ends.relatedId}`));
     });
 
 const removeTicketRelationCommand = createCommand()
@@ -82,15 +82,15 @@ const removeTicketRelationCommand = createCommand()
 
         const existing = await ends.ticketRepository.listRelations(ends.parentId);
 
-        if (!existing.some(relation => relation.relationName === relationName && relation.ticket.id === ends.childId)) {
-            console.error(chalk.red(`Error: ticket #${ends.parentId} has no relation "${relationName}" with ticket #${ends.childId}`));
+        if (!existing.some(relation => relation.relationName === relationName && relation.ticket.id === ends.relatedId)) {
+            console.error(chalk.red(`Error: ticket #${ends.parentId} has no relation "${relationName}" with ticket #${ends.relatedId}`));
             process.exitCode = 1;
             return;
         }
 
-        await ends.ticketRepository.removeRelation(ends.parentId, ends.childId, relationName);
+        await ends.ticketRepository.removeRelation(ends.parentId, ends.relatedId, relationName);
 
-        console.log(chalk.cyan(`✔ - Relation "${relationName}" removed from ticket #${ends.parentId} to ticket #${ends.childId}`));
+        console.log(chalk.cyan(`✔ - Relation "${relationName}" removed from ticket #${ends.parentId} to ticket #${ends.relatedId}`));
     });
 
 export const ticketRelationCommand = createCommand()

@@ -1,7 +1,7 @@
 # Lot 6.1 — Suite correction
 
 **Statut :** draft
-**Tickets :** phase-34 à phase-52 · **ADR :** ADR-0007 (nouveau), ADR-0008 (nouveau), ADR-0002 (addendum :
+**Tickets :** phase-34 à phase-53 · **ADR :** ADR-0007 (nouveau), ADR-0008 (nouveau), ADR-0002 (addendum :
 préférences CLI), ADR-0003 (confirmé, pas de changement : la terminologie « relation » qu'on aligne en Phase 34
 existe déjà au niveau de la table `ticket_relation`/`relation_name`)
 
@@ -121,6 +121,7 @@ existe déjà au niveau de la table `ticket_relation`/`relation_name`)
 | 50 | Affichage différencié par type de field (number jaune, boolean violet, date `📅 YYYY/MM/DD-HH:II:SS`) en table/markdown, confirmation que le contenu d'un ticket est rendu en markdown | Phase 35 | moyen |
 | 51 | Retour enrichi des commandes d'ajout/modification : affichage complet façon `cat`, nombre de champs changés, bannière « add/update done. » — sur toutes les commandes de mutation | Phases 35, 43, 44 | difficile |
 | 52 | Style des prompts interactifs (valeurs par défaut/parenthèses en gris) | — | simple |
+| 53 | Corrections issues de la relecture du lot 6.1 (annonce du projet, `user rm` de l'utilisateur actif, ordre des fields, `\|` en Markdown, code mort, tests et docs) | Phases 34 à 52 | difficile |
 
 ## Hors périmètre
 
@@ -141,35 +142,38 @@ existe déjà au niveau de la table `ticket_relation`/`relation_name`)
 
 ## Critères de livraison
 
-- [ ] Le code et le CLI parlent de « relation » partout où ils parlaient de « children » (types, méthodes,
+- [x] Le code et le CLI parlent de « relation » partout où ils parlaient de « children » (types, méthodes,
   messages, colonnes).
-- [ ] `tea ticket ls` affiche une colonne `fields` toujours présente (même quand tous les champs sont vides), au
+- [x] `tea ticket ls` affiche une colonne `fields` toujours présente (même quand tous les champs sont vides), au
   format `nom: valeur;` par champ, et une colonne `relations` au format `N nom;` par relation, sans parenthèses
   enveloppantes.
-- [ ] `tea type` sans sous-commande affiche l'aide, comme `tea user`/`tea status`/`tea project`/`tea org`.
-- [ ] Une CI GitHub Actions exécute `npm test` sur push/PR.
-- [ ] `tea config use --project <slug>`/`--organization <slug>` persiste la préférence ; `tea ls` filtre par le
+- [x] `tea type` sans sous-commande affiche l'aide, comme `tea user`/`tea status`/`tea project`/`tea org`.
+- [x] Une CI GitHub Actions exécute `npm test` sur push/PR.
+  (CI : `.github/workflows/ci.yml` lance `npm test` sur push/PR ; son exécution sur GitHub n'a pas pu être vérifiée.)
+- [x] `tea config use --project <slug>`/`--organization <slug>` persiste la préférence ; `tea ls` filtre par le
   projet courant, ou par l'organisation courante si aucun projet n'est sélectionné, ou ne filtre plus si aucun des
   deux n'est sélectionné ; choisir une organisation qui ne contient pas le projet courant retire ce dernier ;
   `--project` sur une commande ne modifie jamais la préférence persistée ; `tea config show` affiche l'état actif.
-- [ ] Un format de sortie par défaut est configurable et appliqué par les commandes de listing en l'absence de
+- [x] Un format de sortie par défaut est configurable et appliqué par les commandes de listing en l'absence de
   `--format`/`--json`/`--md`.
-- [ ] `tea ticket add` interactif demande le projet quand aucune préférence n'est définie et que plusieurs projets
+- [x] `tea ticket add` interactif demande le projet quand aucune préférence n'est définie et que plusieurs projets
   existent.
-- [ ] `tea cat`/`show`/`export` affichent, pour chaque modèle (ticket, ticket-type, status, organization, project,
+- [x] `tea cat`/`show`/`export` affichent, pour chaque modèle (ticket, ticket-type, status, organization, project,
   user), le nom du créateur et du dernier modificateur en plus des dates.
-- [ ] Une commande permet de changer l'utilisateur CLI actif.
-- [ ] `tea type field update <slug> <field> [input]` modifie un champ déclaré existant et répercute le changement
+  (Précisé par l'addendum ADR-0007, phase 53 : `export --md` ne porte l'audit que pour le ticket ; `export --json` l'exporte pour tous.)
+- [x] Une commande permet de changer l'utilisateur CLI actif.
+- [x] `tea type field update <slug> <field> [input]` modifie un champ déclaré existant et répercute le changement
   sur les tickets de ce type.
-- [ ] Ajouter un champ obligatoire sans valeur par défaut à un type existant ne bloque plus l'opération ; les
+- [x] Ajouter un champ obligatoire sans valeur par défaut à un type existant ne bloque plus l'opération ; les
   tickets dépourvus de valeur pour ce champ sont marqués `broken`, filtrables via `--filter "broken=true"`, et ce
   marquage se lève automatiquement dès que le champ est renseigné.
-- [ ] Des sous-commandes dédiées permettent d'ajouter/modifier/supprimer un field ou une relation sur un ticket
+- [x] Des sous-commandes dédiées permettent d'ajouter/modifier/supprimer un field ou une relation sur un ticket
   déjà créé, sans passer par un patch JSON complet.
-- [ ] La section d'une relation dans le rendu Markdown d'un ticket (`cat`/`export --md`) utilise le même format
+- [x] La section d'une relation dans le rendu Markdown d'un ticket (`cat`/`export --md`) utilise le même format
   tabulaire qu'un `ticket ls`, et reste correctement relue par `apply`.
 - [ ] En table/markdown (pas en JSON), un champ `number` s'affiche en jaune, un `boolean` en violet, une `date`
   au format `📅 YYYY/MM/DD-HH:II:SS` ; le contenu d'un ticket est rendu comme du Markdown.
-- [ ] Après un `add`/`update` réussi (tout modèle confondu), le CLI affiche le détail complet de l'élément
+  (Phase 53 : la partie « le contenu d'un ticket est rendu comme du Markdown » n'a pas été vérifiée ; couleurs et dates prouvées par `output-formatter.test.ts`.)
+- [x] Après un `add`/`update` réussi (tout modèle confondu), le CLI affiche le détail complet de l'élément
   (comme `cat`), le nombre de champs réellement changés, et une bannière « add/update done. ».
-- [ ] Les prompts interactifs stylent les valeurs par défaut/indications entre parenthèses en gris.
+- [x] Les prompts interactifs stylent les valeurs par défaut/indications entre parenthèses en gris.

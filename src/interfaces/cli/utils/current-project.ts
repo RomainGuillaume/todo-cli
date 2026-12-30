@@ -1,5 +1,6 @@
 import {select} from "@inquirer/prompts";
 import chalk from "chalk";
+import {grayHint} from "./prompt-style.js";
 import type {Id} from "../../../core/data/id.type.js";
 import type {Project} from "../../../core/entities/project/project.entity.js";
 import type {ProjectRepository} from "../../../infrastructure/databases/sqlite/repositories/project.repository.js";
@@ -73,7 +74,9 @@ export async function resolveCurrentProject(
  * Same resolution (`--project` → preference → single project), except that the one case
  * which would otherwise fail as ambiguous (several projects, no `--project`, no preference)
  * prompts the user to pick a project. Every other case, including errors, is delegated
- * unchanged to {@link resolveCurrentProject}.
+ * unchanged to {@link resolveCurrentProject}. A project that comes from the persisted
+ * preference is announced on the standard output (Phase 53), so that the user knows where
+ * the ticket is going before the next prompts; no other case is announced.
  * @param projectRepository - Repository used to list the projects.
  * @param projectSlug - An optional `--project` slug.
  * @param preferredProjectSlug - The persisted `currentProjectSlug` preference, if any.
@@ -90,12 +93,18 @@ export async function resolveCurrentProjectOrPrompt(
         if (projects.length > 1) {
             return select({
                 message: "Which project?",
-                choices: projects.map(project => ({name: `${project.name} (${project.slug})`, value: project})),
+                choices: projects.map(project => ({name: `${project.name} ${grayHint(`(${project.slug})`)}`, value: project})),
             });
         }
     }
 
-    return resolveCurrentProject(projectRepository, projectSlug, preferredProjectSlug);
+    const project = await resolveCurrentProject(projectRepository, projectSlug, preferredProjectSlug);
+
+    if (project && !projectSlug && preferredProjectSlug) {
+        console.log(chalk.gray(`Using project "${project.slug}" (current preference)`));
+    }
+
+    return project;
 }
 
 export type TicketListScopeInput = {

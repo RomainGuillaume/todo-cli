@@ -276,3 +276,17 @@ describe("writeOutput", () => {
 		expect(await readFile(filePath, "utf-8")).toBe("hello");
 	});
 });
+
+describe("formatRows markdown cells containing pipes and backslashes (B4)", () => {
+	it("escapes a pipe so the row keeps exactly one cell per column", () => {
+		const result = formatRows([{id: 1, title: "a | b"}], ["id", "title"], {format: "md"});
+
+		expect(result.split("\n")[2]).toBe("| 1 | a \\| b |");
+	});
+
+	it("escapes a backslash so that it cannot swallow the next character", () => {
+		const result = formatRows([{id: 1, title: "C:\\dir | x"}], ["id", "title"], {format: "md"});
+
+		expect(result.split("\n")[2]).toBe("| 1 | C:\\\\dir \\| x |");
+	});
+});

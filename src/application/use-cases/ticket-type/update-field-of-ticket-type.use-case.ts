@@ -15,8 +15,9 @@ import { computeBroken } from "../../../core/entities/ticket/ticket-broken.js";
  * - changing the label, the type or the default value never touches the
  *   values already entered (no automatic conversion on a type change);
  * - making a field required (it was not) gives the tickets that have no
- *   value for it the field's default value — the same principle as
- *   `AddFieldToTicketTypeUseCase`;
+ *   entry for it (key absent from `fields`, as `computeBroken` defines a
+ *   missing field — an explicit `null` is an entry and is kept) the field's
+ *   default value — the same principle as `AddFieldToTicketTypeUseCase`;
  * - whenever the `required` flag changes, `broken` is recomputed for every
  *   ticket of the type (ADR-0008, Phase 47): a required field without a
  *   default value is accepted and leaves the tickets lacking it broken,
@@ -64,9 +65,8 @@ export class UpdateFieldOfTicketTypeUseCase {
 			}
 
 			const fields = {...ticket.fields};
-			const current = fields[field.name];
 
-			if (required && hasDefaultValue && (current === undefined || current === null)) {
+			if (required && hasDefaultValue && !(field.name in fields)) {
 				fields[field.name] = defaultValue;
 			}
 

@@ -8,6 +8,50 @@ export class MarkdownTableError extends Error {
 }
 
 /**
+ * Escapes a value for a Markdown table cell: a `|` would open a new cell, so
+ * it becomes `\|`, and the backslashes are doubled so that a value ending
+ * with (or holding) `\|` cannot be mistaken for an escape.
+ * @param value - The raw cell value.
+ * @returns The value, safe inside a table row.
+ */
+export function escapeTableCell(value: string): string {
+	return value.replace(/[\\|]/g, "\\$&");
+}
+
+/**
+ * Reverses {@link escapeTableCell}.
+ * @param cell - The cell text, as written in the table.
+ * @returns The original value.
+ */
+export function unescapeTableCell(cell: string): string {
+	return cell.replace(/\\([\\|])/g, "$1");
+}
+
+/**
+ * Splits the inside of a Markdown table row into its trimmed, unescaped cells,
+ * cutting on every `|` that is not escaped.
+ * @param inner - The row without its outer pipes (`a | b`).
+ * @returns The cell values, in column order.
+ */
+export function splitTableCells(inner: string): string[] {
+	const cells: string[] = [];
+	let start = 0;
+
+	for (let index = 0; index < inner.length; index++) {
+		if (inner[index] === "\\") {
+			index++;
+		} else if (inner[index] === "|") {
+			cells.push(inner.slice(start, index));
+			start = index + 1;
+		}
+	}
+
+	cells.push(inner.slice(start));
+
+	return cells.map(cell => unescapeTableCell(cell.trim()));
+}
+
+/**
  * Splits a Markdown table row (`| a | b |`) into its trimmed cell values.
  * @param line - The raw line to split.
  * @returns The cell values, in column order.
@@ -17,7 +61,7 @@ function splitRow(line: string): string[] {
 		throw new MarkdownTableError(`Expected a table row starting and ending with "|", got: "${line}"`);
 	}
 
-	return line.slice(1, -1).split("|").map(cell => cell.trim());
+	return splitTableCells(line.slice(1, -1));
 }
 
 /**
