@@ -1,6 +1,6 @@
 # Phase 29 — `organization`/`project`/`user` : mécanisme d'input + export/apply
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-29.md`
 
@@ -33,9 +33,9 @@ chacun des trois modèles gagne des commandes `export`/`apply`.
 | 4 | Commandes `export`/`apply` pour `user` | `user.command.ts` | Tests verts |
 
 ## Critères d'acceptation
-- [ ] `tea org add '{"name":"Acme"}'`, `tea project add fichier.json`, `tea user add fichier.md` créent
+- [x] `tea org add '{"name":"Acme"}'`, `tea project add fichier.json`, `tea user add fichier.md` créent
   respectivement sans prompt, avec une erreur détaillée en cas d'entrée invalide.
-- [ ] `export`/`apply` fonctionnent sur les trois modèles, avec les mêmes garde-fous de désambiguïsation que les
+- [x] `export`/`apply` fonctionnent sur les trois modèles, avec les mêmes garde-fous de désambiguïsation que les
   commandes `cat`/`rm` existantes.
 
 ## Vérification

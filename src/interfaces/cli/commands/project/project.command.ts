@@ -1,3 +1,6 @@
+import {existsSync} from "node:fs";
+import {readFile} from "node:fs/promises";
+import {extname, resolve as resolvePath} from "node:path";
 import {Command} from "commander";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
@@ -14,6 +17,9 @@ import type {User} from "../../../../core/entities/user/user.entity.js";
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
+import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
+import {createProjectInputSchema, updateProjectInputSchema} from "../../../../core/entities/project/project.input-schema.js";
 
 const PROJECT_COLUMNS = ["id", "organizationId", "slug", "name", "createdAt"];
 const PROJECT_DETAIL_COLUMNS = [...PROJECT_COLUMNS, "users"];
@@ -198,6 +204,49 @@ async function resolveSingleUser(userRepository: UserRepository, name: string): 
 }
 
 /**
+ * Resolves the organization a new project/user belongs to from an optional
+ * slug, falling back to the "single organization" default used by the
+ * interactive prompt when it is omitted (Phase 23 schema comment): exactly
+ * one organization exists → use it; none → error; several → `organizationSlug`
+ * is required to disambiguate.
+ * @param organizationRepository - Repository used to list the organizations.
+ * @param organizationSlug - An optional organization slug.
+ * @returns The resolved organization, or `null` if it could not be resolved.
+ */
+async function resolveOrganizationForCreate(
+    organizationRepository: OrganizationRepository,
+    organizationSlug?: string,
+): Promise<Organization | null> {
+    const {data: organizations} = await organizationRepository.find();
+
+    if (organizationSlug) {
+        const organization = organizations.find(candidate => candidate.slug === organizationSlug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${organizationSlug}"`));
+            process.exitCode = 1;
+            return null;
+        }
+
+        return organization;
+    }
+
+    if (organizations.length === 0) {
+        console.error(chalk.red('Error: no organization found. Create one first with "tea org add".'));
+        process.exitCode = 1;
+        return null;
+    }
+
+    if (organizations.length > 1) {
+        console.error(chalk.red('Error: several organizations exist, specify "organizationSlug" to pick one.'));
+        process.exitCode = 1;
+        return null;
+    }
+
+    return organizations[0];
+}
+
+/**
  * Checks whether tickets are already linked to a project.
  *
  * The `ticket` table is not delivered yet (Lot 4, Phase 17): this is a
@@ -213,38 +262,61 @@ async function hasLinkedTickets(_projectId: Id): Promise<boolean> {
 const createProjectCommand = new Command()
     .name("add")
     .description("Creates a project")
-    .action(async () => {
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .action(async (input_: string | undefined) => {
         const db = DbContext.get();
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const createProject = new CreateProjectUseCase(projectRepository);
 
-        const {data: organizations} = await organizationRepository.find();
+        const resolved = await resolveInputOrPrintError(input_, createProjectInputSchema, "create");
 
-        if (organizations.length === 0) {
-            console.error(
-                chalk.red('Error: no organization found. Create one first with "tea org add".'),
-            );
-            process.exitCode = 1;
+        if (resolved === null) {
             return;
         }
 
-        const organization = organizations.length === 1
-            ? organizations[0]
-            : await select({
-                message: "Which organization does this project belong to?",
-                choices: organizations.map(candidate => ({
-                    name: `${candidate.name} (${candidate.slug})`,
-                    value: candidate,
-                })),
-            });
+        let organizationId: Id;
+        let name: string;
 
-        const name = (await input({
-            message: "What's the project name?",
-            validate: value => value.trim().length > 0 || "A name is required",
-        })).trim();
+        if (resolved.mode === "interactive") {
+            const {data: organizations} = await organizationRepository.find();
 
-        const project = await createProject.execute({organizationId: organization.id, name});
+            if (organizations.length === 0) {
+                console.error(
+                    chalk.red('Error: no organization found. Create one first with "tea org add".'),
+                );
+                process.exitCode = 1;
+                return;
+            }
+
+            const organization = organizations.length === 1
+                ? organizations[0]
+                : await select({
+                    message: "Which organization does this project belong to?",
+                    choices: organizations.map(candidate => ({
+                        name: `${candidate.name} (${candidate.slug})`,
+                        value: candidate,
+                    })),
+                });
+
+            organizationId = organization.id;
+
+            name = (await input({
+                message: "What's the project name?",
+                validate: value => value.trim().length > 0 || "A name is required",
+            })).trim();
+        } else {
+            const organization = await resolveOrganizationForCreate(organizationRepository, resolved.data.organizationSlug);
+
+            if (!organization) {
+                return;
+            }
+
+            organizationId = organization.id;
+            name = resolved.data.name;
+        }
+
+        const project = await createProject.execute({organizationId, name});
 
         console.log(chalk.cyan(`✔ - Project "${project.name}" (${project.slug}) saved`));
     });
@@ -396,6 +468,152 @@ const projectUserCommand = new Command()
     .addCommand(addProjectUserCommand)
     .addCommand(removeProjectUserCommand);
 
+const PROJECT_INPUT_COLUMNS = Object.keys(updateProjectInputSchema.shape);
+
+/**
+ * Projects a project entity into the row shape of `updateProjectInputSchema`,
+ * for `export`/`apply` round-trips (ADR-0006 point 4): distinct from
+ * {@link toDisplayRow}, which is tailored for display, not re-ingestion.
+ * @param project - The project to project.
+ * @param organizations - The known organizations, used to resolve `organizationSlug`.
+ * @returns The displayable row, keyed by the input schema's fields.
+ */
+function toInputRow(project: Project, organizations: Organization[]): Record<string, unknown> {
+    const organization = organizations.find(candidate => candidate.id === project.organizationId);
+
+    return {
+        slug: project.slug,
+        organizationSlug: organization?.slug,
+        name: project.name,
+    };
+}
+
+const exportProjectCommand = new Command()
+    .name("export")
+    .description("Exports a project to JSON or Markdown, to the standard output or a file")
+    .argument("<slug>", "Slug of the project")
+    .option("--organization <slug>", "Disambiguates the project by its organization's slug")
+    .option("--format <format>", "Output format: json or md (default: md)")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (slug: string, options: Omit<ListOptions, "filter"> & OrganizationScopedOptions) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (resolved.format !== undefined && resolved.format !== "json" && resolved.format !== "md" && resolved.format !== "markdown") {
+            console.error(chalk.red(`Error: export only supports "json" or "md" formats, got "${resolved.format}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const format = resolved.format === "json" ? "json" : "md";
+
+        const db = DbContext.get();
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+
+        const project = await resolveSingleProject(projectRepository, organizationRepository, slug, options.organization);
+
+        if (!project) {
+            return;
+        }
+
+        const {data: organizations} = await organizationRepository.find();
+        const row = toInputRow(project, organizations);
+
+        const content = format === "json"
+            ? JSON.stringify(row, null, 2)
+            : formatRows([row], PROJECT_INPUT_COLUMNS, {format: "md"});
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(format === "json" ? content : renderForDisplay(content, "md"));
+    });
+
+const applyProjectCommand = new Command()
+    .name("apply")
+    .description("Applies a JSON or Markdown file to an existing project (never creates one)")
+    .argument("<file>", "Path to a JSON or Markdown file")
+    .option("--organization <slug>", "Disambiguates the project by its organization's slug")
+    .action(async (file: string, options: OrganizationScopedOptions) => {
+        const filePath = resolvePath(file);
+
+        if (!existsSync(filePath)) {
+            console.error(chalk.red(`Error: no file found at "${filePath}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const extension = extname(filePath).toLowerCase();
+        const raw = await readFile(filePath, "utf-8");
+
+        let parsed: unknown;
+
+        if (extension === ".json") {
+            try {
+                parsed = JSON.parse(raw);
+            } catch (error) {
+                console.error(chalk.red(`Error: file "${filePath}" is not valid JSON: ${error instanceof Error ? error.message : String(error)}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else if (extension === ".md" || extension === ".markdown") {
+            try {
+                parsed = markdownTableToObject(raw, updateProjectInputSchema);
+            } catch (error) {
+                const message = error instanceof MarkdownTableError || error instanceof Error ? error.message : String(error);
+                console.error(chalk.red(`Error: file "${filePath}" is not a valid Markdown table: ${message}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else {
+            console.error(chalk.red(`Error: file "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const result = updateProjectInputSchema.safeParse(parsed);
+
+        if (!result.success) {
+            console.error(chalk.red(`Error: invalid file "${filePath}": ${result.error.issues.map(issue => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (result.data.slug === undefined) {
+            console.error(chalk.red(`Error: file "${filePath}" must include a "slug" field to target a project`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const db = DbContext.get();
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+
+        const organizationSlug = result.data.organizationSlug ?? options.organization;
+        const project = await resolveSingleProject(projectRepository, organizationRepository, result.data.slug, organizationSlug);
+
+        if (!project) {
+            return;
+        }
+
+        const name = result.data.name ?? project.name;
+
+        const updated = await projectRepository.update(project.id, {name});
+
+        console.log(chalk.cyan(`✔ - Project "${updated.slug}" updated from ${filePath}`));
+    });
+
 export const projectCommand = new Command()
     .name("project")
     .description("Manages projects")
@@ -403,4 +621,6 @@ export const projectCommand = new Command()
     .addCommand(listProjectCommand)
     .addCommand(showProjectCommand)
     .addCommand(removeProjectCommand)
-    .addCommand(projectUserCommand);
+    .addCommand(projectUserCommand)
+    .addCommand(exportProjectCommand)
+    .addCommand(applyProjectCommand);

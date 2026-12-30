@@ -11,10 +11,13 @@ export const createUserInputSchema = z.object({
 });
 
 /**
- * Input schema for updating a user. All fields optional; the caller
- * enforces that at least one is provided (ADR-0006 point 2).
+ * Input schema for updating/applying a user. `idOrName` identifies the
+ * existing user to target (used by `apply`, same resolution as
+ * `resolveSingleUser`); all fields optional, the caller enforces that at
+ * least one is provided (ADR-0006 point 2).
  */
 export const updateUserInputSchema = z.object({
+	idOrName: z.string().min(1).optional(),
 	name: z.string().min(1, "A name is required").optional(),
 });
 

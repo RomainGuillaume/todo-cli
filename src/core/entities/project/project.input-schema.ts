@@ -11,10 +11,15 @@ export const createProjectInputSchema = z.object({
 });
 
 /**
- * Input schema for updating a project. All fields optional; the caller
- * enforces that at least one is provided (ADR-0006 point 2).
+ * Input schema for updating/applying a project. `slug` identifies the
+ * existing project to target (used by `apply`), `organizationSlug`
+ * disambiguates it when the slug alone is ambiguous (same role as
+ * `resolveSingleProject`'s `--organization` option); all fields optional,
+ * the caller enforces that at least one is provided (ADR-0006 point 2).
  */
 export const updateProjectInputSchema = z.object({
+	slug: z.string().min(1).optional(),
+	organizationSlug: z.string().min(1).optional(),
 	name: z.string().min(1, "A name is required").optional(),
 });
 

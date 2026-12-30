@@ -1,3 +1,6 @@
+import {existsSync} from "node:fs";
+import {readFile} from "node:fs/promises";
+import {extname, resolve as resolvePath} from "node:path";
 import {Command} from "commander";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
@@ -6,10 +9,15 @@ import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {CreateUserUseCase} from "../../../../application/use-cases/user/create-user.use-case.js";
+import type {Id} from "../../../../core/data/id.type.js";
+import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
 import type {User} from "../../../../core/entities/user/user.entity.js";
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
+import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
+import {createUserInputSchema, updateUserInputSchema} from "../../../../core/entities/user/user.input-schema.js";
 
 const USER_COLUMNS = ["id", "organizationId", "name", "createdAt"];
 
@@ -119,41 +127,107 @@ async function resolveSingleUser(userRepository: UserRepository, idOrName: strin
     return matches[0];
 }
 
+/**
+ * Resolves the organization a new user belongs to from an optional slug,
+ * falling back to the "single organization" default used by the
+ * interactive prompt when it is omitted (Phase 23 schema comment): exactly
+ * one organization exists → use it; none → error; several → `organizationSlug`
+ * is required to disambiguate.
+ * @param organizationRepository - Repository used to list the organizations.
+ * @param organizationSlug - An optional organization slug.
+ * @returns The resolved organization, or `null` if it could not be resolved.
+ */
+async function resolveOrganizationForCreate(
+    organizationRepository: OrganizationRepository,
+    organizationSlug?: string,
+): Promise<Organization | null> {
+    const {data: organizations} = await organizationRepository.find();
+
+    if (organizationSlug) {
+        const organization = organizations.find(candidate => candidate.slug === organizationSlug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${organizationSlug}"`));
+            process.exitCode = 1;
+            return null;
+        }
+
+        return organization;
+    }
+
+    if (organizations.length === 0) {
+        console.error(chalk.red('Error: no organization found. Create one first with "tea org add".'));
+        process.exitCode = 1;
+        return null;
+    }
+
+    if (organizations.length > 1) {
+        console.error(chalk.red('Error: several organizations exist, specify "organizationSlug" to pick one.'));
+        process.exitCode = 1;
+        return null;
+    }
+
+    return organizations[0];
+}
+
 const createUserCommand = new Command()
     .name("add")
     .description("Creates a user")
-    .action(async () => {
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .action(async (input_: string | undefined) => {
         const db = DbContext.get();
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const userRepository = new UserRepository(new Logger("repository"), db);
         const createUser = new CreateUserUseCase(userRepository);
 
-        const {data: organizations} = await organizationRepository.find();
+        const resolved = await resolveInputOrPrintError(input_, createUserInputSchema, "create");
 
-        if (organizations.length === 0) {
-            console.error(
-                chalk.red('Error: no organization found. Create one first with "tea org add".'),
-            );
-            process.exitCode = 1;
+        if (resolved === null) {
             return;
         }
 
-        const organization = organizations.length === 1
-            ? organizations[0]
-            : await select({
-                message: "Which organization does this user belong to?",
-                choices: organizations.map(candidate => ({
-                    name: `${candidate.name} (${candidate.slug})`,
-                    value: candidate,
-                })),
-            });
+        let organizationId: Id;
+        let name: string;
 
-        const name = (await input({
-            message: "What's the user name?",
-            validate: value => value.trim().length > 0 || "A name is required",
-        })).trim();
+        if (resolved.mode === "interactive") {
+            const {data: organizations} = await organizationRepository.find();
 
-        const user = await createUser.execute({organizationId: organization.id, name});
+            if (organizations.length === 0) {
+                console.error(
+                    chalk.red('Error: no organization found. Create one first with "tea org add".'),
+                );
+                process.exitCode = 1;
+                return;
+            }
+
+            const organization = organizations.length === 1
+                ? organizations[0]
+                : await select({
+                    message: "Which organization does this user belong to?",
+                    choices: organizations.map(candidate => ({
+                        name: `${candidate.name} (${candidate.slug})`,
+                        value: candidate,
+                    })),
+                });
+
+            organizationId = organization.id;
+
+            name = (await input({
+                message: "What's the user name?",
+                validate: value => value.trim().length > 0 || "A name is required",
+            })).trim();
+        } else {
+            const organization = await resolveOrganizationForCreate(organizationRepository, resolved.data.organizationSlug);
+
+            if (!organization) {
+                return;
+            }
+
+            organizationId = organization.id;
+            name = resolved.data.name;
+        }
+
+        const user = await createUser.execute({organizationId, name});
 
         console.log(chalk.cyan(`✔ - User "${user.name}" saved`));
     });
@@ -218,10 +292,150 @@ const removeUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" removed`));
     });
 
+const USER_INPUT_COLUMNS = Object.keys(updateUserInputSchema.shape);
+
+/**
+ * Projects a user entity into the row shape of `updateUserInputSchema`, for
+ * `export`/`apply` round-trips (ADR-0006 point 4): distinct from
+ * {@link toDisplayRow}, which is tailored for display, not re-ingestion.
+ * `idOrName` is exported as the user's id (stable, unlike a name that could
+ * collide), matching what {@link findUsersByIdOrName} resolves unambiguously.
+ * @param user - The user to project.
+ * @returns The displayable row, keyed by the input schema's fields.
+ */
+function toInputRow(user: User): Record<string, unknown> {
+    return {
+        idOrName: String(user.id),
+        name: user.name,
+    };
+}
+
+const exportUserCommand = new Command()
+    .name("export")
+    .description("Exports a user to JSON or Markdown, to the standard output or a file")
+    .argument("<idOrName>", "Id or name of the user")
+    .option("--format <format>", "Output format: json or md (default: md)")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (idOrName: string, options: Omit<ListOptions, "filter">) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (resolved.format !== undefined && resolved.format !== "json" && resolved.format !== "md" && resolved.format !== "markdown") {
+            console.error(chalk.red(`Error: export only supports "json" or "md" formats, got "${resolved.format}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const format = resolved.format === "json" ? "json" : "md";
+
+        const db = DbContext.get();
+        const userRepository = new UserRepository(new Logger("repository"), db);
+
+        const user = await resolveSingleUser(userRepository, idOrName);
+
+        if (!user) {
+            return;
+        }
+
+        const row = toInputRow(user);
+
+        const content = format === "json"
+            ? JSON.stringify(row, null, 2)
+            : formatRows([row], USER_INPUT_COLUMNS, {format: "md"});
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(format === "json" ? content : renderForDisplay(content, "md"));
+    });
+
+const applyUserCommand = new Command()
+    .name("apply")
+    .description("Applies a JSON or Markdown file to an existing user (never creates one)")
+    .argument("<file>", "Path to a JSON or Markdown file")
+    .action(async (file: string) => {
+        const filePath = resolvePath(file);
+
+        if (!existsSync(filePath)) {
+            console.error(chalk.red(`Error: no file found at "${filePath}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const extension = extname(filePath).toLowerCase();
+        const raw = await readFile(filePath, "utf-8");
+
+        let parsed: unknown;
+
+        if (extension === ".json") {
+            try {
+                parsed = JSON.parse(raw);
+            } catch (error) {
+                console.error(chalk.red(`Error: file "${filePath}" is not valid JSON: ${error instanceof Error ? error.message : String(error)}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else if (extension === ".md" || extension === ".markdown") {
+            try {
+                parsed = markdownTableToObject(raw, updateUserInputSchema);
+            } catch (error) {
+                const message = error instanceof MarkdownTableError || error instanceof Error ? error.message : String(error);
+                console.error(chalk.red(`Error: file "${filePath}" is not a valid Markdown table: ${message}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else {
+            console.error(chalk.red(`Error: file "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const result = updateUserInputSchema.safeParse(parsed);
+
+        if (!result.success) {
+            console.error(chalk.red(`Error: invalid file "${filePath}": ${result.error.issues.map(issue => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (result.data.idOrName === undefined) {
+            console.error(chalk.red(`Error: file "${filePath}" must include an "idOrName" field to target a user`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const db = DbContext.get();
+        const userRepository = new UserRepository(new Logger("repository"), db);
+
+        const user = await resolveSingleUser(userRepository, result.data.idOrName);
+
+        if (!user) {
+            return;
+        }
+
+        const name = result.data.name ?? user.name;
+
+        const updated = await userRepository.update(user.id, {name});
+
+        console.log(chalk.cyan(`✔ - User "${updated.name}" updated from ${filePath}`));
+    });
+
 export const userCommand = new Command()
     .name("user")
     .description("Manages users")
     .addCommand(createUserCommand)
     .addCommand(listUserCommand)
     .addCommand(showUserCommand)
-    .addCommand(removeUserCommand);
+    .addCommand(removeUserCommand)
+    .addCommand(exportUserCommand)
+    .addCommand(applyUserCommand);

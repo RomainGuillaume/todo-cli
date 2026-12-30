@@ -1,3 +1,6 @@
+import {existsSync} from "node:fs";
+import {readFile} from "node:fs/promises";
+import {extname, resolve as resolvePath} from "node:path";
 import {Command} from "commander";
 import {input} from "@inquirer/prompts";
 import chalk from "chalk";
@@ -10,6 +13,9 @@ import type {Organization} from "../../../../core/entities/organization/organiza
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
+import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
+import {createOrganizationInputSchema, updateOrganizationInputSchema} from "../../../../core/entities/organization/organization.input-schema.js";
 
 const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
 
@@ -78,15 +84,24 @@ async function renderOrganizations(organizations: Organization[], options: ListO
 const createOrganizationCommand = new Command()
     .name("add")
     .description("Creates an organization")
-    .action(async () => {
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .action(async (input_: string | undefined) => {
         const db = DbContext.get();
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const createOrganization = new CreateOrganizationUseCase(organizationRepository);
 
-        const name = (await input({
-            message: "What's the organization name?",
-            validate: value => value.trim().length > 0 || "A name is required",
-        })).trim();
+        const resolved = await resolveInputOrPrintError(input_, createOrganizationInputSchema, "create");
+
+        if (resolved === null) {
+            return;
+        }
+
+        const name = resolved.mode === "interactive"
+            ? (await input({
+                message: "What's the organization name?",
+                validate: value => value.trim().length > 0 || "A name is required",
+            })).trim()
+            : resolved.data.name;
 
         const organization = await createOrganization.execute({name});
 
@@ -176,10 +191,155 @@ const removeOrganizationCommand = new Command()
         console.log(chalk.cyan(`✔ - Organization "${organization.slug}" removed`));
     });
 
+const ORGANIZATION_INPUT_COLUMNS = Object.keys(updateOrganizationInputSchema.shape);
+
+/**
+ * Projects an organization entity into the row shape of
+ * `updateOrganizationInputSchema`, for `export`/`apply` round-trips
+ * (ADR-0006 point 4): distinct from {@link toDisplayRow}, which is
+ * tailored for display, not re-ingestion.
+ * @param organization - The organization to project.
+ * @returns The displayable row, keyed by the input schema's fields.
+ */
+function toInputRow(organization: Organization): Record<string, unknown> {
+    return {
+        slug: organization.slug,
+        name: organization.name,
+    };
+}
+
+const exportOrganizationCommand = new Command()
+    .name("export")
+    .description("Exports an organization to JSON or Markdown, to the standard output or a file")
+    .argument("<slug>", "Slug of the organization")
+    .option("--format <format>", "Output format: json or md (default: md)")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (slug: string, options: Omit<ListOptions, "filter">) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (resolved.format !== undefined && resolved.format !== "json" && resolved.format !== "md" && resolved.format !== "markdown") {
+            console.error(chalk.red(`Error: export only supports "json" or "md" formats, got "${resolved.format}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const format = resolved.format === "json" ? "json" : "md";
+
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+
+        const {data: organizations} = await organizationRepository.find();
+        const organization = organizations.find(candidate => candidate.slug === slug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const row = toInputRow(organization);
+
+        const content = format === "json"
+            ? JSON.stringify(row, null, 2)
+            : formatRows([row], ORGANIZATION_INPUT_COLUMNS, {format: "md"});
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(format === "json" ? content : renderForDisplay(content, "md"));
+    });
+
+const applyOrganizationCommand = new Command()
+    .name("apply")
+    .description("Applies a JSON or Markdown file to an existing organization (never creates one)")
+    .argument("<file>", "Path to a JSON or Markdown file")
+    .action(async (file: string) => {
+        const filePath = resolvePath(file);
+
+        if (!existsSync(filePath)) {
+            console.error(chalk.red(`Error: no file found at "${filePath}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const extension = extname(filePath).toLowerCase();
+        const raw = await readFile(filePath, "utf-8");
+
+        let parsed: unknown;
+
+        if (extension === ".json") {
+            try {
+                parsed = JSON.parse(raw);
+            } catch (error) {
+                console.error(chalk.red(`Error: file "${filePath}" is not valid JSON: ${error instanceof Error ? error.message : String(error)}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else if (extension === ".md" || extension === ".markdown") {
+            try {
+                parsed = markdownTableToObject(raw, updateOrganizationInputSchema);
+            } catch (error) {
+                const message = error instanceof MarkdownTableError || error instanceof Error ? error.message : String(error);
+                console.error(chalk.red(`Error: file "${filePath}" is not a valid Markdown table: ${message}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else {
+            console.error(chalk.red(`Error: file "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const result = updateOrganizationInputSchema.safeParse(parsed);
+
+        if (!result.success) {
+            console.error(chalk.red(`Error: invalid file "${filePath}": ${result.error.issues.map(issue => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (result.data.slug === undefined) {
+            console.error(chalk.red(`Error: file "${filePath}" must include a "slug" field to target an organization`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+
+        const {data: organizations} = await organizationRepository.find();
+        const organization = organizations.find(candidate => candidate.slug === result.data.slug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${result.data.slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const name = result.data.name ?? organization.name;
+
+        const updated = await organizationRepository.update(organization.id, {name});
+
+        console.log(chalk.cyan(`✔ - Organization "${updated.slug}" updated from ${filePath}`));
+    });
+
 export const organizationCommand = new Command()
     .name("org")
     .description("Manages organizations")
     .addCommand(createOrganizationCommand)
     .addCommand(listOrganizationCommand)
     .addCommand(showOrganizationCommand)
-    .addCommand(removeOrganizationCommand);
+    .addCommand(removeOrganizationCommand)
+    .addCommand(exportOrganizationCommand)
+    .addCommand(applyOrganizationCommand);

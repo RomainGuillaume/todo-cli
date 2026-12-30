@@ -9,10 +9,12 @@ export const createOrganizationInputSchema = z.object({
 });
 
 /**
- * Input schema for updating an organization. All fields optional; the
- * caller enforces that at least one is provided (ADR-0006 point 2).
+ * Input schema for updating/applying an organization. `slug` identifies the
+ * existing organization to target (used by `apply`); all fields optional,
+ * the caller enforces that at least one is provided (ADR-0006 point 2).
  */
 export const updateOrganizationInputSchema = z.object({
+	slug: z.string().min(1).optional(),
 	name: z.string().min(1, "A name is required").optional(),
 });
 
