@@ -1,6 +1,6 @@
 # Phase 17 — Entité et persistance Ticket
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [4](../lots/lot-4-types-statuts-tickets.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-17.md`
 

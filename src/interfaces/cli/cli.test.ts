@@ -7,6 +7,7 @@ import {DbSqliteClient} from "../../infrastructure/databases/sqlite/db-sqlite-cl
 import {Logger} from "../../infrastructure/adapters/logger/logger";
 import {TicketFieldRepository} from "../../infrastructure/databases/sqlite/repositories/ticket-field.repository";
 import {TicketTypeRepository} from "../../infrastructure/databases/sqlite/repositories/ticket-type.repository";
+import {OrganizationRepository} from "../../infrastructure/databases/sqlite/repositories/organization.repository";
 import {TicketTypeColorEnum} from "../../core/entities/ticket-type/ticket-type-color.enum";
 import {TicketFieldTypeEnum} from "../../core/entities/ticket-field/ticket-field-type.enum";
 
@@ -54,8 +55,9 @@ it("persists fields with their parent type in SQLite", async () => {
     const db = new DbSqliteClient(logger, {connection: {filename: ":memory:"}});
     try {
         await db.ensureReady();
+        const organization = await new OrganizationRepository(logger, db).create({name: "Acme"});
         const parent = await new TicketTypeRepository(logger, db).create({
-            name: "Bug", color: TicketTypeColorEnum.RED,
+            name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id,
         });
         const field = await new TicketFieldRepository(logger, db).create({
             label: "Title", ticketTypeId: parent.id, required: true,

@@ -5,6 +5,13 @@ import {ticketTypeCommand} from "./commands/ticket-type/ticket-type.command";
 import {organizationCommand} from "./commands/organization/organization.command";
 import {projectCommand} from "./commands/project/project.command";
 import {userCommand} from "./commands/user/user.command";
+import {statusCommand} from "./commands/status/status.command";
+import {
+    createTicketCommand,
+    listTicketCommand,
+    showTicketCommand,
+    updateTicketCommand,
+} from "./commands/ticket/ticket.command";
 import {configCommand} from "./commands/config/config.command";
 import {initCommand} from "./commands/init/init.command.js";
 import {installDbReadyHook} from "./hooks/db-ready.hook.js";
@@ -24,6 +31,11 @@ export const initializeCli = async (): Promise<Command> => {
         .addCommand(organizationCommand)
         .addCommand(projectCommand)
         .addCommand(userCommand)
+        .addCommand(statusCommand)
+        .addCommand(createTicketCommand)
+        .addCommand(listTicketCommand)
+        .addCommand(showTicketCommand)
+        .addCommand(updateTicketCommand)
         .addCommand(withoutDatabase(versionCommand))
         .addCommand(withoutDatabase(configCommand))
         .addCommand(initCommand);

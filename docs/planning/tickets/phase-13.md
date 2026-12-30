@@ -1,6 +1,6 @@
 # Phase 13 — Rattacher TicketType à Organization/Project
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [4](../lots/lot-4-types-statuts-tickets.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-13.md`
 

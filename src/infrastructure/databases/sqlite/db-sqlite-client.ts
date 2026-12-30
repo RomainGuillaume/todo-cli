@@ -17,6 +17,11 @@ import * as createOrganization from "./migrations/20251105_create_organization";
 import * as createUser from "./migrations/20251106_create_user";
 import * as createProject from "./migrations/20251107_create_project";
 import * as createProjectUser from "./migrations/20251108_create_project_user";
+import * as addOrgProjectToTicketType from "./migrations/20261230_add_org_project_to_ticket_type";
+import * as addSlugToTicketType from "./migrations/20261231_add_slug_to_ticket_type";
+import * as createStatus from "./migrations/20270101_create_status";
+import * as createTicket from "./migrations/20270104_create_ticket";
+import * as createTicketRelation from "./migrations/20270105_create_ticket_relation";
 
 export interface DbSqliteClientOptions {
 	connection: {
@@ -65,6 +70,31 @@ const MIGRATIONS: MigrationEntry[] = [
 		name: "20251108_create_project_user",
 		up: createProjectUser.up,
 		down: createProjectUser.down,
+	},
+	{
+		name: "20261230_add_org_project_to_ticket_type",
+		up: addOrgProjectToTicketType.up,
+		down: addOrgProjectToTicketType.down,
+	},
+	{
+		name: "20261231_add_slug_to_ticket_type",
+		up: addSlugToTicketType.up,
+		down: addSlugToTicketType.down,
+	},
+	{
+		name: "20270101_create_status",
+		up: createStatus.up,
+		down: createStatus.down,
+	},
+	{
+		name: "20270104_create_ticket",
+		up: createTicket.up,
+		down: createTicket.down,
+	},
+	{
+		name: "20270105_create_ticket_relation",
+		up: createTicketRelation.up,
+		down: createTicketRelation.down,
 	},
 ];
 

@@ -7,15 +7,236 @@ import {TicketTypeRepository} from "../../../../infrastructure/databases/sqlite/
 import {
     TicketFieldRepository
 } from "../../../../infrastructure/databases/sqlite/repositories/ticket-field.repository.js";
+import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
+import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
 import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
 import type {CreateTicketField} from "../../../../core/entities/ticket-field/create/create-ticket-field.entity.js";
 import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
+import {promptForScope} from "../../utils/scope-prompt.js";
+import type {Id} from "../../../../core/data/id.type.js";
+import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type.entity.js";
+import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
+import type {Project} from "../../../../core/entities/project/project.entity.js";
+import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {parseFilterOption} from "../../utils/filter-parser.js";
+import {applyFilters} from "../../utils/apply-filters.js";
+
+const TICKET_TYPE_COLUMNS = ["color", "slug", "name", "createdAt", "fields"];
+const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope"];
+
+const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
+    [TicketTypeColorEnum.RED]: "🟥",
+    [TicketTypeColorEnum.ORANGE]: "🟧",
+    [TicketTypeColorEnum.YELLOW]: "🟨",
+    [TicketTypeColorEnum.GREEN]: "🟩",
+    [TicketTypeColorEnum.BLUE]: "🟦",
+    [TicketTypeColorEnum.PURPLE]: "🟪",
+    [TicketTypeColorEnum.BROWN]: "🟫",
+    [TicketTypeColorEnum.WHITE]: "⬜",
+    [TicketTypeColorEnum.BLACK]: "⬛",
+};
+
+type ListOptions = {
+    format?: OutputFormat;
+    output?: string;
+    filter?: string;
+};
+
+type ScopeDisambiguationOptions = {
+    organization?: string;
+    project?: string;
+};
+
+/**
+ * Describes an organization or project's slug, for the "scope" column.
+ * @param type - The ticket type to describe.
+ * @param organizations - The known organizations, used to resolve `organizationId`.
+ * @param projects - The known projects, used to resolve `projectId`.
+ * @returns A human-readable scope label.
+ */
+function describeScope(type: TicketType, organizations: Organization[], projects: Project[]): string {
+    if (type.organizationId !== null) {
+        const organization = organizations.find(candidate => candidate.id === type.organizationId);
+        return `organization:${organization?.slug ?? type.organizationId}`;
+    }
+
+    const project = projects.find(candidate => candidate.id === type.projectId);
+    return `project:${project?.slug ?? type.projectId}`;
+}
+
+/**
+ * Projects a ticket type entity into a flat, displayable row.
+ * @param type - The ticket type to project.
+ * @param fieldCountByTicketTypeId - Number of fields declared by each ticket type.
+ * @returns The displayable row.
+ */
+function toDisplayRow(type: TicketType, fieldCountByTicketTypeId: Map<Id, number>): Record<string, unknown> {
+    return {
+        color: COLOR_EMOJI[type.color],
+        slug: type.slug,
+        name: type.name,
+        createdAt: type.createdAt.toISOString().slice(0, 10),
+        fields: `${fieldCountByTicketTypeId.get(type.id) ?? 0} fields`,
+    };
+}
+
+/**
+ * Projects a ticket type entity into a displayable row including its
+ * organization/project scope, for the detail ("cat") view.
+ * @param type - The ticket type to project.
+ * @param fieldCountByTicketTypeId - Number of fields declared by each ticket type.
+ * @param organizations - The known organizations, used to resolve the scope.
+ * @param projects - The known projects, used to resolve the scope.
+ * @returns The displayable row, with a "scope" column.
+ */
+function toDetailRow(
+    type: TicketType,
+    fieldCountByTicketTypeId: Map<Id, number>,
+    organizations: Organization[],
+    projects: Project[],
+): Record<string, unknown> {
+    return {
+        ...toDisplayRow(type, fieldCountByTicketTypeId),
+        scope: describeScope(type, organizations, projects),
+    };
+}
+
+/**
+ * Filters, formats and renders already-projected rows, either to the
+ * standard output or to a file.
+ * @param rows - The rows to render.
+ * @param columns - The columns to display, in order.
+ * @param options - Rendering options (format, output file, filter).
+ */
+async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions): Promise<void> {
+    let filteredRows = rows;
+
+    if (options.filter) {
+        const parsed = parseFilterOption(options.filter);
+
+        if (!parsed.ok) {
+            console.error(chalk.red(`Error: ${parsed.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        filteredRows = applyFilters(filteredRows, parsed.filters);
+    }
+
+    const content = formatRows(filteredRows, columns, {format: options.format});
+
+    if (options.output) {
+        await writeOutput(content, options.output);
+        console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+        return;
+    }
+
+    console.log(content);
+}
+
+/**
+ * Finds the ticket types matching a slug, optionally narrowed down to a
+ * single organization or project. A ticket type's slug is only unique
+ * within its organization or project (see ADR-0003), so several ticket
+ * types can share the same slug.
+ * @param types - The ticket types to search through.
+ * @param organizations - The known organizations, used to resolve `organizationSlug`.
+ * @param projects - The known projects, used to resolve `projectSlug`.
+ * @param slug - The ticket type slug to match.
+ * @param organizationSlug - An optional organization slug to narrow the search down.
+ * @param projectSlug - An optional project slug to narrow the search down.
+ * @returns The matching ticket types.
+ */
+function findTicketTypesBySlug(
+    types: TicketType[],
+    organizations: Organization[],
+    projects: Project[],
+    slug: string,
+    organizationSlug?: string,
+    projectSlug?: string,
+): TicketType[] {
+    let candidates = types.filter(type => type.slug === slug);
+
+    if (organizationSlug) {
+        const organization = organizations.find(candidate => candidate.slug === organizationSlug);
+        candidates = organization ? candidates.filter(type => type.organizationId === organization.id) : [];
+    }
+
+    if (projectSlug) {
+        const project = projects.find(candidate => candidate.slug === projectSlug);
+        candidates = project ? candidates.filter(type => type.projectId === project.id) : [];
+    }
+
+    return candidates;
+}
+
+/**
+ * Resolves exactly one ticket type by its slug, printing a clear error and
+ * setting the process exit code when the slug is not found or ambiguous.
+ * @param ticketTypeRepository - Repository used to list the ticket types.
+ * @param organizationRepository - Repository used to resolve `organizationSlug`.
+ * @param projectRepository - Repository used to resolve `projectSlug`.
+ * @param slug - The ticket type slug to resolve.
+ * @param options - An optional organization/project slug to disambiguate the ticket type.
+ * @returns The resolved ticket type, or `null` if it could not be resolved.
+ */
+async function resolveSingleTicketType(
+    ticketTypeRepository: TicketTypeRepository,
+    organizationRepository: OrganizationRepository,
+    projectRepository: ProjectRepository,
+    slug: string,
+    options: ScopeDisambiguationOptions,
+): Promise<TicketType | null> {
+    const {data: types} = await ticketTypeRepository.find();
+    const {data: organizations} = await organizationRepository.find();
+    const {data: projects} = await projectRepository.find();
+    const matches = findTicketTypesBySlug(types, organizations, projects, slug, options.organization, options.project);
+
+    if (matches.length === 0) {
+        console.error(chalk.red(`Error: no ticket type found with slug "${slug}"`));
+        process.exitCode = 1;
+        return null;
+    }
+
+    if (matches.length > 1) {
+        console.error(
+            chalk.red(
+                `Error: slug "${slug}" is ambiguous, it exists in ${matches.length} organizations/projects. Use --organization <slug> or --project <slug> to disambiguate.`,
+            ),
+        );
+        process.exitCode = 1;
+        return null;
+    }
+
+    return matches[0];
+}
+
+/**
+ * Checks whether tickets are already linked to a ticket type.
+ *
+ * The `ticket` table is not delivered yet (Lot 4, Phase 17): this is a
+ * deliberate no-op placeholder that always reports no linked tickets. It
+ * will be completed in Phase 17 once the ticket repository exists.
+ * @param _ticketTypeId - Identifier of the ticket type to check.
+ * @returns Always `false` until Phase 17.
+ */
+async function hasLinkedTickets(_ticketTypeId: Id): Promise<boolean> {
+    return false;
+}
 
 export const createTicketTypeCommand = new Command()
     .name("add")
     .description("Crée un type de ticket avec ses champs")
     .action(async () => {
         const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+
+        const scope = await promptForScope(organizationRepository, projectRepository, "this type");
+
+        if (!scope) {
+            return;
+        }
 
         const name = (await input({
             message: "What's the type name?",
@@ -64,17 +285,122 @@ export const createTicketTypeCommand = new Command()
             });
         }
 
-        await db.getClient().transaction(async trx => {
+        const parent = await db.getClient().transaction(async trx => {
             const transactionDb = {getClient: () => trx};
             const logger = new Logger("repository");
             const types = new TicketTypeRepository(logger, transactionDb);
             const fields = new TicketFieldRepository(logger, transactionDb);
-            const parent = await types.create({name, color});
+            const created = await types.create({name, color, ...scope});
             for (const value of createTicketFields) {
-                await fields.create({...value, ticketTypeId: parent.id});
+                await fields.create({...value, ticketTypeId: created.id});
             }
+            return created;
         });
-        console.log(chalk.cyan(`✔ - Ticket type "${name}" saved`));
+        console.log(chalk.cyan(`✔ - Ticket type "${name}" (${parent.slug}) saved`));
+    });
+
+export const listTicketTypeCommand = new Command()
+    .name("ls")
+    .aliases(["all", "list"])
+    .description("Liste les types de tickets")
+    .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .option("--filter <expression>", "Filters rows, e.g. \"name=Epic\"")
+    .action(async (options: ListOptions) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const {data: types} = await ticketTypeRepository.find();
+        const {data: fields} = await ticketFieldRepository.find();
+        const fieldCountByTicketTypeId = new Map<Id, number>();
+
+        for (const field of fields) {
+            if (field.ticketTypeId !== null) {
+                fieldCountByTicketTypeId.set(field.ticketTypeId, (fieldCountByTicketTypeId.get(field.ticketTypeId) ?? 0) + 1);
+            }
+        }
+
+        await renderRows(types.map(type => toDisplayRow(type, fieldCountByTicketTypeId)), TICKET_TYPE_COLUMNS, options);
+    });
+
+export const showTicketTypeCommand = new Command()
+    .name("cat")
+    .aliases(["show", "detail"])
+    .description("Affiche le détail d'un type de ticket")
+    .argument("<slug>", "Slug of the ticket type")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (slug: string, options: Omit<ListOptions, "filter"> & ScopeDisambiguationOptions) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const {data: types} = await ticketTypeRepository.find();
+        const {data: organizations} = await organizationRepository.find();
+        const {data: projects} = await projectRepository.find();
+        const {data: fields} = await ticketFieldRepository.find();
+        const matches = findTicketTypesBySlug(types, organizations, projects, slug, options.organization, options.project);
+
+        if (matches.length === 0) {
+            console.error(chalk.red(`Error: no ticket type found with slug "${slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const fieldCountByTicketTypeId = new Map<Id, number>();
+        for (const field of fields) {
+            if (field.ticketTypeId !== null) {
+                fieldCountByTicketTypeId.set(field.ticketTypeId, (fieldCountByTicketTypeId.get(field.ticketTypeId) ?? 0) + 1);
+            }
+        }
+
+        const rows = matches.map(type => toDetailRow(type, fieldCountByTicketTypeId, organizations, projects));
+
+        await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
+    });
+
+export const removeTicketTypeCommand = new Command()
+    .name("rm")
+    .aliases(["delete", "erase"])
+    .description("Supprime un type de ticket")
+    .argument("<slug>", "Slug of the ticket type")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .option("-f, --force", "Removes the ticket type even if tickets are linked to it", false)
+    .action(async (slug: string, options: ScopeDisambiguationOptions & {force: boolean}) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+
+        const type = await resolveSingleTicketType(
+            ticketTypeRepository,
+            organizationRepository,
+            projectRepository,
+            slug,
+            options,
+        );
+
+        if (!type) {
+            return;
+        }
+
+        if (!options.force && (await hasLinkedTickets(type.id))) {
+            console.error(
+                chalk.red(`Error: Your project has linked tickets using the "${type.name}" issue type.`),
+            );
+            process.exitCode = 1;
+            return;
+        }
+
+        await ticketTypeRepository.delete(type.id);
+
+        console.log(chalk.cyan(`✔ - Ticket type "${type.slug}" removed`));
     });
 
 export const ticketTypeCommand = new Command()
@@ -90,4 +416,7 @@ export const ticketTypeCommand = new Command()
 
         console.log(response.data);
     })
-    .addCommand(createTicketTypeCommand);
+    .addCommand(createTicketTypeCommand)
+    .addCommand(listTicketTypeCommand)
+    .addCommand(showTicketTypeCommand)
+    .addCommand(removeTicketTypeCommand);

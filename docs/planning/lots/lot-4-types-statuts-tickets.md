@@ -1,6 +1,6 @@
 # Lot 4 — Types de ticket, statuts et tickets
 
-**Statut :** backlog
+**Statut :** fait
 **Tickets :** phase-13, phase-14, phase-15, phase-16, phase-17, phase-18, phase-19 · **ADR :** ADR-0003
 
 ## Demande initiale
@@ -47,6 +47,6 @@ données : type et statut doivent exister avant qu'un ticket ne puisse les réf�
 
 ## Critères de livraison
 
-- [ ] `todo type add/ls/cat/rm` fonctionne avec formats et filtres, sur un type lié à une organisation ou un projet.
-- [ ] `todo status add/ls/cat/rm` fonctionne sur le même modèle.
-- [ ] `todo add/ls/cat/update` fonctionne sur les tickets, avec champs custom, type, statut, et relations enfants.
+- [x] `todo type add/ls/cat/rm` fonctionne avec formats et filtres, sur un type lié à une organisation ou un projet.
+- [x] `todo status add/ls/cat/rm` fonctionne sur le même modèle.
+- [x] `todo add/ls/cat/update` fonctionne sur les tickets, avec champs custom, type, statut, et relations enfants.
