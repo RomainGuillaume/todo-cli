@@ -19,6 +19,8 @@ import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createUserInputSchema, updateUserInputSchema} from "../../../../core/entities/user/user.input-schema.js";
+import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const USER_COLUMNS = ["id", "organizationId", "name", "createdAt"];
 
@@ -50,8 +52,9 @@ function toDisplayRow(user: User): Record<string, unknown> {
  * @param users - The users to render.
  * @param options - Rendering options (format, output file, filter).
  * @param defaultFormat - Persisted default format, only passed by the listing commands.
+ * @param audit - Creator/last modifier names, only passed by the detail ("cat") view (ADR-0007).
  */
-async function renderUsers(users: User[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+async function renderUsers(users: User[], options: ListOptions, defaultFormat?: OutputFormat, audit?: AuditNames): Promise<void> {
     const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
@@ -60,7 +63,7 @@ async function renderUsers(users: User[], options: ListOptions, defaultFormat?: 
         return;
     }
 
-    let rows = users.map(toDisplayRow);
+    let rows = users.map(user => audit ? {...toDisplayRow(user), ...toAuditCells(user, audit)} : toDisplayRow(user));
 
     if (options.filter) {
         const parsed = parseFilterOption(options.filter);
@@ -74,7 +77,7 @@ async function renderUsers(users: User[], options: ListOptions, defaultFormat?: 
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, USER_COLUMNS, {format: resolved.format});
+    const content = formatRows(rows, audit ? [...USER_COLUMNS, ...AUDIT_DETAIL_COLUMNS] : USER_COLUMNS, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -178,8 +181,8 @@ const createUserCommand = createCommand()
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (input_: string | undefined) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createUser = new CreateUserUseCase(userRepository);
 
         const resolved = await resolveInputOrPrintError(input_, createUserInputSchema, "create");
@@ -245,7 +248,7 @@ const listUserCommand = createCommand()
     .option("--filter <expression>", "Filters rows, e.g. \"name=Maxwell\"")
     .action(async (options: ListOptions) => {
         const db = DbContext.get();
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await userRepository.find();
 
@@ -263,7 +266,7 @@ const showUserCommand = createCommand()
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (idOrName: string, options: Omit<ListOptions, "filter">) => {
         const db = DbContext.get();
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const user = await resolveSingleUser(userRepository, idOrName);
 
@@ -271,7 +274,7 @@ const showUserCommand = createCommand()
             return;
         }
 
-        await renderUsers([user], options);
+        await renderUsers([user], options, undefined, await resolveAuditNames(userRepository, user));
     });
 
 const removeUserCommand = createCommand()
@@ -281,7 +284,7 @@ const removeUserCommand = createCommand()
     .argument("<idOrName>", "Id or name of the user")
     .action(async (idOrName: string) => {
         const db = DbContext.get();
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const user = await resolveSingleUser(userRepository, idOrName);
 
@@ -338,7 +341,7 @@ const exportUserCommand = createCommand()
         const format = resolved.format === "json" ? "json" : "md";
 
         const db = DbContext.get();
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const user = await resolveSingleUser(userRepository, idOrName);
 
@@ -347,9 +350,10 @@ const exportUserCommand = createCommand()
         }
 
         const row = toInputRow(user);
+        const audit = await resolveAuditNames(userRepository, user);
 
         const content = format === "json"
-            ? JSON.stringify(row, null, 2)
+            ? JSON.stringify({...row, ...toAuditJson(user, audit)}, null, 2)
             : formatRows([row], USER_INPUT_COLUMNS, {format: "md"});
 
         if (options.output) {
@@ -417,7 +421,7 @@ const applyUserCommand = createCommand()
         }
 
         const db = DbContext.get();
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const user = await resolveSingleUser(userRepository, result.data.idOrName);
 

@@ -295,9 +295,9 @@ export const createTicketCommand = createCommand()
     .option("--project <slug>", "Slug of the project to create the ticket in")
     .action(async (input_: string | undefined, options: {project?: string}) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createTicket = new CreateTicketUseCase(ticketRepository);
@@ -452,13 +452,13 @@ export const listTicketCommand = createCommand()
     .option("--filter <expression>", "Filters rows, e.g. \"title=Bug\"")
     .action(async (types: string | undefined, options: ListOptions) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const config = new ConfigService().load();
 
         const {data: allProjects} = await projectRepository.find();
@@ -539,7 +539,7 @@ export const showTicketCommand = createCommand()
         const db = DbContext.get();
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
         const ticket = await ticketRepository.findOne(Number(id));
@@ -557,7 +557,7 @@ export const showTicketCommand = createCommand()
             ticketRepository.listRelations(ticket.id),
         ]);
 
-        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db), ticket);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), ticket);
 
         if (resolved.format === "markdown" || resolved.format === "md") {
             const content = renderTicketMarkdown(
@@ -604,8 +604,8 @@ export const updateTicketCommand = createCommand()
     .action(async (id: string, input_: string | undefined) => {
         const db = DbContext.get();
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
         const updateTicket = new UpdateTicketUseCase(ticketRepository);
 
@@ -800,7 +800,7 @@ export const exportTicketCommand = createCommand()
         const db = DbContext.get();
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
         const ticket = await ticketRepository.findOne(Number(id));
@@ -818,7 +818,7 @@ export const exportTicketCommand = createCommand()
             ticketRepository.listRelations(ticket.id),
         ]);
 
-        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db), ticket);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), ticket);
 
         const content = format === "json"
             ? JSON.stringify({
@@ -869,8 +869,8 @@ export const applyTicketCommand = createCommand()
 
         const db = DbContext.get();
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
         const updateTicket = new UpdateTicketUseCase(ticketRepository);
 

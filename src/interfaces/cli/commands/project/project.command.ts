@@ -22,9 +22,11 @@ import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createProjectInputSchema, updateProjectInputSchema} from "../../../../core/entities/project/project.input-schema.js";
+import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const PROJECT_COLUMNS = ["id", "organizationId", "slug", "name", "createdAt"];
-const PROJECT_DETAIL_COLUMNS = [...PROJECT_COLUMNS, "users"];
+const PROJECT_DETAIL_COLUMNS = [...PROJECT_COLUMNS, "users", ...AUDIT_DETAIL_COLUMNS];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -71,14 +73,16 @@ function toDisplayRow(project: Project): Record<string, unknown> {
  * authorized users, for the detail ("cat") view.
  * @param project - The project to project.
  * @param projectRepository - Repository used to fetch the authorized users.
- * @returns The displayable row, with a "users" column listing user names.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
+ * @returns The displayable row, with a "users" column listing user names and the audit columns.
  */
-async function toDetailRow(project: Project, projectRepository: ProjectRepository): Promise<Record<string, unknown>> {
+async function toDetailRow(project: Project, projectRepository: ProjectRepository, audit: AuditNames): Promise<Record<string, unknown>> {
     const users = await projectRepository.listUsers(project.id);
 
     return {
         ...toDisplayRow(project),
         users: users.map(user => user.name).join(", "),
+        ...toAuditCells(project, audit),
     };
 }
 
@@ -281,8 +285,8 @@ const createProjectCommand = createCommand()
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (input_: string | undefined) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createProject = new CreateProjectUseCase(projectRepository);
 
         const resolved = await resolveInputOrPrintError(input_, createProjectInputSchema, "create");
@@ -348,7 +352,7 @@ const listProjectCommand = createCommand()
     .option("--filter <expression>", "Filters rows, e.g. \"name=Website\"")
     .action(async (options: ListOptions) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await projectRepository.find();
 
@@ -368,8 +372,8 @@ const showProjectCommand = createCommand()
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter"> & OrganizationScopedOptions) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: projects} = await projectRepository.find();
         const {data: organizations} = await organizationRepository.find();
@@ -385,7 +389,8 @@ const showProjectCommand = createCommand()
             return;
         }
 
-        const rows = await Promise.all(matches.map(project => toDetailRow(project, projectRepository)));
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const rows = await Promise.all(matches.map(async project => toDetailRow(project, projectRepository, await resolveAuditNames(userRepository, project))));
 
         printCurrentOrganization();
         await renderRows(rows, PROJECT_DETAIL_COLUMNS, options);
@@ -400,8 +405,8 @@ const removeProjectCommand = createCommand()
     .option("-f, --force", "Removes the project even if tickets are linked to it", false)
     .action(async (slug: string, options: OrganizationScopedOptions & {force: boolean}) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const project = await resolveSingleProject(projectRepository, organizationRepository, slug, options.organization);
 
@@ -430,9 +435,9 @@ const addProjectUserCommand = createCommand()
     .option("--organization <slug>", "Disambiguates the project by its organization's slug")
     .action(async (projectSlug: string, userName: string, options: OrganizationScopedOptions) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const project = await resolveSingleProject(projectRepository, organizationRepository, projectSlug, options.organization);
 
@@ -459,9 +464,9 @@ const removeProjectUserCommand = createCommand()
     .option("--organization <slug>", "Disambiguates the project by its organization's slug")
     .action(async (projectSlug: string, userName: string, options: OrganizationScopedOptions) => {
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const userRepository = new UserRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const project = await resolveSingleProject(projectRepository, organizationRepository, projectSlug, options.organization);
 
@@ -533,8 +538,8 @@ const exportProjectCommand = createCommand()
         const format = resolved.format === "json" ? "json" : "md";
 
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const project = await resolveSingleProject(projectRepository, organizationRepository, slug, options.organization);
 
@@ -544,9 +549,10 @@ const exportProjectCommand = createCommand()
 
         const {data: organizations} = await organizationRepository.find();
         const row = toInputRow(project, organizations);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), project);
 
         const content = format === "json"
-            ? JSON.stringify(row, null, 2)
+            ? JSON.stringify({...row, ...toAuditJson(project, audit)}, null, 2)
             : formatRows([row], PROJECT_INPUT_COLUMNS, {format: "md"});
 
         if (options.output) {
@@ -615,8 +621,8 @@ const applyProjectCommand = createCommand()
         }
 
         const db = DbContext.get();
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const organizationSlug = result.data.organizationSlug ?? options.organization;
         const project = await resolveSingleProject(projectRepository, organizationRepository, result.data.slug, organizationSlug);

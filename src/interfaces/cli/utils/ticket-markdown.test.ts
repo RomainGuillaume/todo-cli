@@ -29,6 +29,7 @@ const type: TicketType = {
 const status: Status = {
 	id: 1, icon: "📋", slug: "backlog", name: "backlog",
 	organizationId: 1, projectId: null, createdAt: new Date(), updatedAt: new Date(),
+	createdByUserId: null, updatedByUserId: null,
 };
 
 describe("parseTicketMarkdown", () => {

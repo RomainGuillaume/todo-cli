@@ -210,9 +210,9 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
 
         const repositoryLogger = new Logger("repository");
         const applyTemplate = new ApplyOrganizationTemplateUseCase(
-            new OrganizationRepository(repositoryLogger, db),
-            new UserRepository(repositoryLogger, db),
-            new ProjectRepository(repositoryLogger, db),
+            new OrganizationRepository(repositoryLogger, db, new CliActingUserAdapter()),
+            new UserRepository(repositoryLogger, db, new CliActingUserAdapter()),
+            new ProjectRepository(repositoryLogger, db, new CliActingUserAdapter()),
         );
 
         const {organization, user, projects} = await applyTemplate.execute({organizationName, userName, projectNames});
@@ -222,7 +222,7 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
             await createTicketType.execute({...ticketType, organizationId: organization.id});
         }
 
-        const createStatus = new CreateStatusUseCase(new StatusRepository(repositoryLogger, db));
+        const createStatus = new CreateStatusUseCase(new StatusRepository(repositoryLogger, db, new CliActingUserAdapter()));
         for (const status of STATUS_TEMPLATES[statusTemplate]) {
             await createStatus.execute({...status, organizationId: organization.id});
         }

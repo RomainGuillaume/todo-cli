@@ -10,6 +10,7 @@ import { DbContext } from "../../../../infrastructure/databases/db-context.js";
 import { OrganizationRepository } from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
 import { ProjectRepository } from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
 import chalk from "chalk";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const configService = new ConfigService();
 const mask = (value: string | undefined): string | undefined =>
@@ -69,8 +70,8 @@ export const configCommand = createCommand()
 				const db = DbContext.get();
 				const logger = new Logger("repository");
 				const [{ data: organizations }, { data: projects }] = await Promise.all([
-					new OrganizationRepository(logger, db).find(),
-					new ProjectRepository(logger, db).find(),
+					new OrganizationRepository(logger, db, new CliActingUserAdapter()).find(),
+					new ProjectRepository(logger, db, new CliActingUserAdapter()).find(),
 				]);
 
 				const current = configService.load();

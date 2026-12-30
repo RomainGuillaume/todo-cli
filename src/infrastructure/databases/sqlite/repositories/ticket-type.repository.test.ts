@@ -345,9 +345,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("audits the acting user on create and only rewrites updatedByUserId on update", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                users = new UserRepository(logger, db),
+                users = new UserRepository(logger, db, actingUser),
                 author = await users.create({organizationId: organization.id, name: "Alice"}),
                 editor = await users.create({organizationId: organization.id, name: "Bob"});
             let currentUserId: number | null = author.id;
@@ -366,7 +366,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("leaves the audit columns null when nobody is identified", async () => {
-            const organization = await new OrganizationRepository(logger, db).create({name: "Acme"}),
+            const organization = await new OrganizationRepository(logger, db, actingUser).create({name: "Acme"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
             const created = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id});
@@ -375,7 +375,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("creates a ticket type attached to an organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
@@ -390,9 +390,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("creates a ticket type attached to a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
@@ -415,7 +415,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("deletes a ticket type when its organization is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
@@ -431,7 +431,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("derives the slug from the name", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
@@ -445,7 +445,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("rejects two ticket types sharing the same slug within the same organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
@@ -457,9 +457,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("rejects two ticket types sharing the same slug within the same project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 
@@ -471,7 +471,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("allows two ticket types sharing the same slug in different organizations", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organizationA = await organizationRepository.create({name: "Acme"}),
                 organizationB = await organizationRepository.create({name: "Globex"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
@@ -484,9 +484,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("allows two ticket types sharing the same slug between an organization and a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
                 repository = new TicketTypeRepository(logger, db, actingUser);
 

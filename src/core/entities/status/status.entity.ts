@@ -7,4 +7,6 @@ export type Status = Entity & {
 	name: string;
 	organizationId: Id | null;
 	projectId: Id | null;
+	createdByUserId: Id | null;
+	updatedByUserId: Id | null;
 };

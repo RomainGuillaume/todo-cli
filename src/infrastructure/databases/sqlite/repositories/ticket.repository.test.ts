@@ -30,14 +30,14 @@ describe("TicketRepository (SQLite integration)", () => {
     });
 
     async function seed() {
-        const organization = await new OrganizationRepository(logger, db).create({name: "Acme"});
-        const project = await new ProjectRepository(logger, db).create({organizationId: organization.id, name: "Website"});
+        const organization = await new OrganizationRepository(logger, db, actingUser).create({name: "Acme"});
+        const project = await new ProjectRepository(logger, db, actingUser).create({organizationId: organization.id, name: "Website"});
         const ticketType = await new TicketTypeRepository(logger, db, actingUser).create({
             name: "Bug",
             color: TicketTypeColorEnum.RED,
             organizationId: organization.id,
         });
-        const status = await new StatusRepository(logger, db).create({icon: "✅", name: "Done", organizationId: organization.id});
+        const status = await new StatusRepository(logger, db, actingUser).create({icon: "✅", name: "Done", organizationId: organization.id});
 
         return {organization, project, ticketType, status};
     }
@@ -73,7 +73,7 @@ describe("TicketRepository (SQLite integration)", () => {
 
     it("audits the acting user on create and only rewrites updatedByUserId on update", async () => {
         const {organization, project, ticketType, status} = await seed();
-        const users = new UserRepository(logger, db),
+        const users = new UserRepository(logger, db, actingUser),
             author = await users.create({organizationId: organization.id, name: "Alice"}),
             editor = await users.create({organizationId: organization.id, name: "Bob"});
         let currentUserId: number | null = author.id;
@@ -119,7 +119,7 @@ describe("TicketRepository (SQLite integration)", () => {
 
     it("rejects a ticket whose type belongs to another organization", async () => {
         const {project, status} = await seed();
-        const otherOrganization = await new OrganizationRepository(logger, db).create({name: "Globex"});
+        const otherOrganization = await new OrganizationRepository(logger, db, actingUser).create({name: "Globex"});
         const otherType = await new TicketTypeRepository(logger, db, actingUser).create({
             name: "Epic",
             color: TicketTypeColorEnum.PURPLE,
@@ -134,8 +134,8 @@ describe("TicketRepository (SQLite integration)", () => {
 
     it("rejects a ticket whose status belongs to another organization", async () => {
         const {project, ticketType} = await seed();
-        const otherOrganization = await new OrganizationRepository(logger, db).create({name: "Globex"});
-        const otherStatus = await new StatusRepository(logger, db).create({icon: "🚧", name: "Doing", organizationId: otherOrganization.id});
+        const otherOrganization = await new OrganizationRepository(logger, db, actingUser).create({name: "Globex"});
+        const otherStatus = await new StatusRepository(logger, db, actingUser).create({icon: "🚧", name: "Doing", organizationId: otherOrganization.id});
         const repository = new TicketRepository(logger, db, actingUser);
 
         await expect(
@@ -145,8 +145,8 @@ describe("TicketRepository (SQLite integration)", () => {
 
     it("rejects updating a ticket to a status from another organization", async () => {
         const {project, ticketType, status} = await seed();
-        const otherOrganization = await new OrganizationRepository(logger, db).create({name: "Globex"});
-        const otherStatus = await new StatusRepository(logger, db).create({icon: "🚧", name: "Doing", organizationId: otherOrganization.id});
+        const otherOrganization = await new OrganizationRepository(logger, db, actingUser).create({name: "Globex"});
+        const otherStatus = await new StatusRepository(logger, db, actingUser).create({icon: "🚧", name: "Doing", organizationId: otherOrganization.id});
         const repository = new TicketRepository(logger, db, actingUser);
 
         const created = await repository.create({projectId: project.id, ticketTypeId: ticketType.id, statusId: status.id, title: "Fix"});
@@ -161,7 +161,7 @@ describe("TicketRepository (SQLite integration)", () => {
             color: TicketTypeColorEnum.BLUE,
             projectId: project.id,
         });
-        const projectScopedStatus = await new StatusRepository(logger, db).create({icon: "🆕", name: "New", projectId: project.id});
+        const projectScopedStatus = await new StatusRepository(logger, db, actingUser).create({icon: "🆕", name: "New", projectId: project.id});
         const repository = new TicketRepository(logger, db, actingUser);
 
         const created = await repository.create({

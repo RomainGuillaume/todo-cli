@@ -17,6 +17,9 @@ import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createOrganizationInputSchema, updateOrganizationInputSchema} from "../../../../core/entities/organization/organization.input-schema.js";
+import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
 
@@ -48,8 +51,9 @@ function toDisplayRow(organization: Organization): Record<string, unknown> {
  * @param organizations - The organizations to render.
  * @param options - Rendering options (format, output file, filter).
  * @param defaultFormat - Persisted default format, only passed by the listing commands.
+ * @param audit - Creator/last modifier names, only passed by the detail ("cat") view (ADR-0007).
  */
-async function renderOrganizations(organizations: Organization[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+async function renderOrganizations(organizations: Organization[], options: ListOptions, defaultFormat?: OutputFormat, audit?: AuditNames): Promise<void> {
     const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
@@ -58,7 +62,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         return;
     }
 
-    let rows = organizations.map(toDisplayRow);
+    let rows = organizations.map(organization => audit ? {...toDisplayRow(organization), ...toAuditCells(organization, audit)} : toDisplayRow(organization));
 
     if (options.filter) {
         const parsed = parseFilterOption(options.filter);
@@ -72,7 +76,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, ORGANIZATION_COLUMNS, {format: resolved.format});
+    const content = formatRows(rows, audit ? [...ORGANIZATION_COLUMNS, ...AUDIT_DETAIL_COLUMNS] : ORGANIZATION_COLUMNS, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -89,7 +93,7 @@ const createOrganizationCommand = createCommand()
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (input_: string | undefined) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createOrganization = new CreateOrganizationUseCase(organizationRepository);
 
         const resolved = await resolveInputOrPrintError(input_, createOrganizationInputSchema, "create");
@@ -121,7 +125,7 @@ const listOrganizationCommand = createCommand()
     .option("--filter <expression>", "Filters rows, e.g. \"name=Acme\"")
     .action(async (options: ListOptions) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await organizationRepository.find();
 
@@ -139,7 +143,7 @@ const showOrganizationCommand = createCommand()
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter">) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await organizationRepository.find();
         const organization = data.find(candidate => candidate.slug === slug);
@@ -150,7 +154,9 @@ const showOrganizationCommand = createCommand()
             return;
         }
 
-        await renderOrganizations([organization], options);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), organization);
+
+        await renderOrganizations([organization], options, undefined, audit);
     });
 
 const removeOrganizationCommand = createCommand()
@@ -161,8 +167,8 @@ const removeOrganizationCommand = createCommand()
     .option("-f, --force", "Removes the organization even if projects are linked to it", false)
     .action(async (slug: string, options: {force: boolean}) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: organizations} = await organizationRepository.find();
         const organization = organizations.find(candidate => candidate.slug === slug);
@@ -236,7 +242,7 @@ const exportOrganizationCommand = createCommand()
         const format = resolved.format === "json" ? "json" : "md";
 
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: organizations} = await organizationRepository.find();
         const organization = organizations.find(candidate => candidate.slug === slug);
@@ -248,9 +254,10 @@ const exportOrganizationCommand = createCommand()
         }
 
         const row = toInputRow(organization);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), organization);
 
         const content = format === "json"
-            ? JSON.stringify(row, null, 2)
+            ? JSON.stringify({...row, ...toAuditJson(organization, audit)}, null, 2)
             : formatRows([row], ORGANIZATION_INPUT_COLUMNS, {format: "md"});
 
         if (options.output) {
@@ -318,7 +325,7 @@ const applyOrganizationCommand = createCommand()
         }
 
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: organizations} = await organizationRepository.find();
         const organization = organizations.find(candidate => candidate.slug === result.data.slug);

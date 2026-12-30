@@ -22,9 +22,12 @@ import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createStatusInputSchema, updateStatusInputSchema} from "../../../../core/entities/status/status.input-schema.js";
+import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const STATUS_COLUMNS = ["icon", "slug", "name", "createdAt"];
-const STATUS_DETAIL_COLUMNS = [...STATUS_COLUMNS, "scope"];
+const STATUS_DETAIL_COLUMNS = [...STATUS_COLUMNS, "scope", ...AUDIT_DETAIL_COLUMNS];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -76,12 +79,14 @@ function toDisplayRow(status: Status): Record<string, unknown> {
  * @param status - The status to project.
  * @param organizations - The known organizations, used to resolve the scope.
  * @param projects - The known projects, used to resolve the scope.
- * @returns The displayable row, with a "scope" column.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
+ * @returns The displayable row, with a "scope" column and the audit columns.
  */
-function toDetailRow(status: Status, organizations: Organization[], projects: Project[]): Record<string, unknown> {
+function toDetailRow(status: Status, organizations: Organization[], projects: Project[], audit: AuditNames): Record<string, unknown> {
     return {
         ...toDisplayRow(status),
         scope: describeScope(status, organizations, projects),
+        ...toAuditCells(status, audit),
     };
 }
 
@@ -304,9 +309,9 @@ const createStatusCommand = createCommand()
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (input_: string | undefined) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createStatus = new CreateStatusUseCase(statusRepository);
 
         const resolved = await resolveInputOrPrintError(input_, createStatusInputSchema, "create");
@@ -371,7 +376,7 @@ const listStatusCommand = createCommand()
     .option("--filter <expression>", "Filters rows, e.g. \"name=Done\"")
     .action(async (options: ListOptions) => {
         const db = DbContext.get();
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: statuses} = await statusRepository.find();
 
@@ -391,9 +396,9 @@ const showStatusCommand = createCommand()
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter"> & ScopeDisambiguationOptions) => {
         const db = DbContext.get();
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: statuses} = await statusRepository.find();
         const {data: organizations} = await organizationRepository.find();
@@ -406,7 +411,8 @@ const showStatusCommand = createCommand()
             return;
         }
 
-        const rows = matches.map(status => toDetailRow(status, organizations, projects));
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const rows = await Promise.all(matches.map(async status => toDetailRow(status, organizations, projects, await resolveAuditNames(userRepository, status))));
 
         await renderRows(rows, STATUS_DETAIL_COLUMNS, options);
     });
@@ -421,9 +427,9 @@ const removeStatusCommand = createCommand()
     .option("-f, --force", "Removes the status even if tickets are linked to it", false)
     .action(async (slug: string, options: ScopeDisambiguationOptions & {force: boolean}) => {
         const db = DbContext.get();
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const status = await resolveSingleStatus(
             statusRepository,
@@ -478,9 +484,9 @@ const exportStatusCommand = createCommand()
         const format = resolved.format === "json" ? "json" : "md";
 
         const db = DbContext.get();
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const status = await resolveSingleStatus(statusRepository, organizationRepository, projectRepository, slug, options);
 
@@ -491,9 +497,10 @@ const exportStatusCommand = createCommand()
         const {data: organizations} = await organizationRepository.find();
         const {data: projects} = await projectRepository.find();
         const row = toInputRow(status, organizations, projects);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), status);
 
         const content = format === "json"
-            ? JSON.stringify(row, null, 2)
+            ? JSON.stringify({...row, ...toAuditJson(status, audit)}, null, 2)
             : formatRows([row], STATUS_INPUT_COLUMNS, {format: "md"});
 
         if (options.output) {
@@ -563,9 +570,9 @@ const applyStatusCommand = createCommand()
         }
 
         const db = DbContext.get();
-        const statusRepository = new StatusRepository(new Logger("repository"), db);
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const status = await resolveSingleStatus(statusRepository, organizationRepository, projectRepository, result.data.slug, options);
 

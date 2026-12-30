@@ -17,6 +17,9 @@ import type {ProjectModel} from "../models/project/project.model.js";
 import {projectUserTableName} from "../models/project/project-user.model.js";
 import {DbSqliteClient} from "../db-sqlite-client.js";
 import {Logger} from "../../../adapters/logger/logger.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
+
+const actingUser: ActingUserPort = {getCurrentUserId: () => null};
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -37,6 +40,8 @@ const expectedProject: Project = {
     slug: "name",
     createdAt: new Date(now),
     updatedAt: new Date(now),
+    createdByUserId: null,
+    updatedByUserId: null,
 };
 
 type Qb = {
@@ -99,7 +104,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const result = await repository.get(1);
 
             expect(result).toEqual(expectedProject);
@@ -114,7 +119,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(NotFoundException);
             expect(logger.debug).toHaveBeenCalledWith(
@@ -128,7 +133,7 @@ describe("ProjectRepository", () => {
             const error = new Error("db down");
             qb.first.mockRejectedValue(error);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(error);
             expect(logger.error).toHaveBeenCalledWith(
@@ -144,7 +149,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toEqual(expectedProject);
@@ -158,7 +163,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toBeNull();
@@ -170,7 +175,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.orderBy.mockResolvedValue([modelRow(), modelRow({id: 2})]);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const result = await repository.find();
 
             expect(result.data).toHaveLength(2);
@@ -187,7 +192,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const input: CreateProject = {organizationId: 1, name: "name"};
             const result = await repository.create(input);
 
@@ -204,7 +209,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const input: CreateProject = {organizationId: 1, name: "name"};
 
             await expect(repository.create(input)).rejects.toThrow(CreationFailureException);
@@ -215,7 +220,7 @@ describe("ProjectRepository", () => {
             const error = new Error("insert failed");
             qb.returning.mockRejectedValue(error);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const input: CreateProject = {organizationId: 1, name: "name"};
 
             await expect(repository.create(input)).rejects.toThrow(error);
@@ -232,7 +237,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const input: UpdateProject = {name: "name"};
             const result = await repository.update(1, input);
 
@@ -249,7 +254,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const input: UpdateProject = {name: "name"};
 
             await expect(repository.update(1, input)).rejects.toThrow(UpdateFailureException);
@@ -262,7 +267,7 @@ describe("ProjectRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(1);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const result = await repository.delete(1);
 
             expect(result).toEqual(expectedProject);
@@ -278,7 +283,7 @@ describe("ProjectRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
@@ -287,7 +292,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(NotFoundException);
         });
@@ -297,7 +302,7 @@ describe("ProjectRepository", () => {
         it("inserts the project/user pair", async () => {
             const {db, qb} = makeMockDb();
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             await repository.addUser(1, 2);
 
             expect(qb.insert).toHaveBeenCalledWith({project_id: 1, user_id: 2});
@@ -312,7 +317,7 @@ describe("ProjectRepository", () => {
             const error = new Error("insert failed");
             qb.insert.mockRejectedValue(error);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.addUser(1, 2)).rejects.toThrow(error);
             expect(logger.error).toHaveBeenCalledWith(
@@ -328,7 +333,7 @@ describe("ProjectRepository", () => {
             const {db, qb} = makeMockDb();
             qb.del.mockResolvedValue(1);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             await repository.removeUser(1, 2);
 
             expect(qb.where).toHaveBeenCalledWith({project_id: 1, user_id: 2});
@@ -344,7 +349,7 @@ describe("ProjectRepository", () => {
             const error = new Error("delete failed");
             qb.del.mockRejectedValue(error);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.removeUser(1, 2)).rejects.toThrow(error);
             expect(logger.error).toHaveBeenCalledWith(
@@ -362,11 +367,11 @@ describe("ProjectRepository", () => {
                 {id: 2, organization_id: 1, name: "Ada", created_at: now, updated_at: now},
             ]);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
             const result = await repository.listUsers(1);
 
             expect(result).toEqual([
-                {id: 2, organizationId: 1, name: "Ada", createdAt: new Date(now), updatedAt: new Date(now)},
+                {id: 2, organizationId: 1, name: "Ada", createdAt: new Date(now), updatedAt: new Date(now), createdByUserId: null, updatedByUserId: null},
             ]);
             expect(qb.join).toHaveBeenCalled();
             expect(qb.where).toHaveBeenCalledWith("project_user.project_id", 1);
@@ -381,7 +386,7 @@ describe("ProjectRepository", () => {
             const error = new Error("select failed");
             qb.select.mockRejectedValue(error);
 
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.listUsers(1)).rejects.toThrow(error);
             expect(logger.error).toHaveBeenCalledWith(
@@ -404,8 +409,33 @@ describe("ProjectRepository", () => {
             await db.destroy();
         });
 
+        it("audits the acting user on create and only rewrites updatedByUserId on update", async () => {
+        const seed = await new OrganizationRepository(logger, db, actingUser).create({name: "Seed"}),
+            users = new UserRepository(logger, db, actingUser),
+            author = await users.create({organizationId: seed.id, name: "Alice"}),
+            editor = await users.create({organizationId: seed.id, name: "Bob"});
+        let currentUserId: number | null = author.id;
+        const acting = {getCurrentUserId: () => currentUserId};
+        const repository = new ProjectRepository(logger, db, acting);
+        const created = await repository.create({organizationId: seed.id, name: "Web"});
+        expect(created.createdByUserId).toBe(author.id);
+        expect(created.updatedByUserId).toBe(author.id);
+
+        currentUserId = editor.id;
+        const updated = await repository.update(created.id, {name: "Website"});
+        expect(updated.createdByUserId).toBe(author.id);
+        expect(updated.updatedByUserId).toBe(editor.id);
+        });
+
+        it("leaves the audit columns null when nobody is identified", async () => {
+            const seed = await new OrganizationRepository(logger, db, actingUser).create({name: "Seed"});
+        const created = await new ProjectRepository(logger, db, actingUser).create({organizationId: seed.id, name: "Web"});
+        expect(created.createdByUserId).toBeNull();
+        expect(created.updatedByUserId).toBeNull();
+        });
+
         it("rejects creating a project with a non-existent organization", async () => {
-            const repository = new ProjectRepository(logger, db);
+            const repository = new ProjectRepository(logger, db, actingUser);
 
             await expect(repository.create({organizationId: 999, name: "Website"})).rejects.toThrow(
                 /FOREIGN KEY constraint failed/,
@@ -413,9 +443,9 @@ describe("ProjectRepository", () => {
         });
 
         it("rejects two projects sharing the same slug within the same organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new ProjectRepository(logger, db);
+                repository = new ProjectRepository(logger, db, actingUser);
 
             await repository.create({organizationId: organization.id, name: "Website"});
 
@@ -425,10 +455,10 @@ describe("ProjectRepository", () => {
         });
 
         it("allows two projects sharing the same slug in different organizations", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organizationA = await organizationRepository.create({name: "Acme"}),
                 organizationB = await organizationRepository.create({name: "Globex"}),
-                repository = new ProjectRepository(logger, db);
+                repository = new ProjectRepository(logger, db, actingUser);
 
             const projectA = await repository.create({organizationId: organizationA.id, name: "Website"}),
                 projectB = await repository.create({organizationId: organizationB.id, name: "Website"});
@@ -438,9 +468,9 @@ describe("ProjectRepository", () => {
         });
 
         it("creates, lists, reads, updates and deletes a project attached to an existing organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new ProjectRepository(logger, db);
+                repository = new ProjectRepository(logger, db, actingUser);
 
             const created = await repository.create({organizationId: organization.id, name: "Website"});
             expect(created.organizationId).toBe(organization.id);
@@ -462,9 +492,9 @@ describe("ProjectRepository", () => {
         });
 
         it("deletes a project when its organization is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new ProjectRepository(logger, db);
+                repository = new ProjectRepository(logger, db, actingUser);
 
             const created = await repository.create({organizationId: organization.id, name: "Website"});
 
@@ -487,11 +517,11 @@ describe("ProjectRepository", () => {
         });
 
         it("authorizes, lists and revokes users on a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                userRepository = new UserRepository(logger, db),
+                userRepository = new UserRepository(logger, db, actingUser),
                 user = await userRepository.create({organizationId: organization.id, name: "Ada"}),
-                repository = new ProjectRepository(logger, db),
+                repository = new ProjectRepository(logger, db, actingUser),
                 project = await repository.create({organizationId: organization.id, name: "Website"});
 
             await repository.addUser(project.id, user.id);
@@ -505,9 +535,9 @@ describe("ProjectRepository", () => {
         });
 
         it("rejects authorizing a non-existent user on a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new ProjectRepository(logger, db),
+                repository = new ProjectRepository(logger, db, actingUser),
                 project = await repository.create({organizationId: organization.id, name: "Website"});
 
             await expect(repository.addUser(project.id, 999)).rejects.toThrow(
@@ -516,11 +546,11 @@ describe("ProjectRepository", () => {
         });
 
         it("removes project_user rows when the project is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                userRepository = new UserRepository(logger, db),
+                userRepository = new UserRepository(logger, db, actingUser),
                 user = await userRepository.create({organizationId: organization.id, name: "Ada"}),
-                repository = new ProjectRepository(logger, db),
+                repository = new ProjectRepository(logger, db, actingUser),
                 project = await repository.create({organizationId: organization.id, name: "Website"});
 
             await repository.addUser(project.id, user.id);
@@ -531,11 +561,11 @@ describe("ProjectRepository", () => {
         });
 
         it("removes project_user rows when the user is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                userRepository = new UserRepository(logger, db),
+                userRepository = new UserRepository(logger, db, actingUser),
                 user = await userRepository.create({organizationId: organization.id, name: "Ada"}),
-                repository = new ProjectRepository(logger, db),
+                repository = new ProjectRepository(logger, db, actingUser),
                 project = await repository.create({organizationId: organization.id, name: "Website"});
 
             await repository.addUser(project.id, user.id);

@@ -7,6 +7,8 @@ export type StatusModel = {
 	name: string | null;
 	organization_id?: number | null;
 	project_id?: number | null;
+	created_by_user_id?: number | null;
+	updated_by_user_id?: number | null;
 	created_at?: Date | string;
 	updated_at?: Date | string;
 };

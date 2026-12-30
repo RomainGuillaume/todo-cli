@@ -1,6 +1,6 @@
 # Phase 44 — Audit créé/modifié par : `status`, `organization`, `project`, `user`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-44.md`
 
@@ -41,12 +41,12 @@ rodé ; ce ticket le reproduit, il ne l'invente pas).
 | 5 | Affichage `cat`/`export` sur les 4 commandes | 4 fichiers `*.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] Créer/mettre à jour une organisation, un projet, un statut ou un utilisateur pose/actualise
+- [x] Créer/mettre à jour une organisation, un projet, un statut ou un utilisateur pose/actualise
   `createdByUserId`/`updatedByUserId`.
-- [ ] `tea org cat`/`tea project cat`/`tea status cat`/`tea user cat` affichent le nom du créateur/dernier
+- [x] `tea org cat`/`tea project cat`/`tea status cat`/`tea user cat` affichent le nom du créateur/dernier
   modificateur.
-- [ ] Lignes déjà existantes : valeur vide, pas d'erreur.
-- [ ] Tous les tests existants passent, migrations incluses pour les deux moteurs.
+- [x] Lignes déjà existantes : valeur vide, pas d'erreur.
+- [x] Tous les tests existants passent, migrations incluses pour les deux moteurs.
 
 ## Vérification
     npm test

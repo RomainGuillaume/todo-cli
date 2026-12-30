@@ -6,11 +6,11 @@ import type {Project} from "../../../core/entities/project/project.entity";
 
 const now = new Date("2026-01-01T00:00:00.000Z");
 
-const organization: Organization = {id: 1, name: "local", slug: "local", createdAt: now, updatedAt: now};
+const organization: Organization = {id: 1, name: "local", slug: "local", createdAt: now, updatedAt: now, createdByUserId: null, updatedByUserId: null};
 
 function makeRepositories(projectNames: string[]) {
 	const organizationRepository = {create: vi.fn().mockResolvedValue(organization)};
-	const user: User = {id: 1, organizationId: organization.id, name: "you", createdAt: now, updatedAt: now};
+	const user: User = {id: 1, organizationId: organization.id, name: "you", createdAt: now, updatedAt: now, createdByUserId: null, updatedByUserId: null};
 	const userRepository = {create: vi.fn().mockResolvedValue(user)};
 	const projectRepository = {
 		create: vi.fn().mockImplementation(async (value: {name: string}) => {
@@ -21,6 +21,8 @@ function makeRepositories(projectNames: string[]) {
 				slug: value.name,
 				createdAt: now,
 				updatedAt: now,
+				createdByUserId: null,
+				updatedByUserId: null,
 			};
 			return project;
 		}),

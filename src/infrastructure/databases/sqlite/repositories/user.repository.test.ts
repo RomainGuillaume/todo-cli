@@ -15,6 +15,9 @@ import {userTableName} from "../models/user/user.model.js";
 import type {UserModel} from "../models/user/user.model.js";
 import {DbSqliteClient} from "../db-sqlite-client.js";
 import {Logger} from "../../../adapters/logger/logger.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
+
+const actingUser: ActingUserPort = {getCurrentUserId: () => null};
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -33,6 +36,8 @@ const expectedUser: User = {
     name: "name",
     createdAt: new Date(now),
     updatedAt: new Date(now),
+    createdByUserId: null,
+    updatedByUserId: null,
 };
 
 type Qb = {
@@ -91,7 +96,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const result = await repository.get(1);
 
             expect(result).toEqual(expectedUser);
@@ -106,7 +111,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(NotFoundException);
             expect(logger.debug).toHaveBeenCalledWith(
@@ -120,7 +125,7 @@ describe("UserRepository", () => {
             const error = new Error("db down");
             qb.first.mockRejectedValue(error);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(error);
             expect(logger.error).toHaveBeenCalledWith(
@@ -136,7 +141,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toEqual(expectedUser);
@@ -150,7 +155,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toBeNull();
@@ -162,7 +167,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.orderBy.mockResolvedValue([modelRow(), modelRow({id: 2})]);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const result = await repository.find();
 
             expect(result.data).toHaveLength(2);
@@ -179,7 +184,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const input: CreateUser = {organizationId: 1, name: "name"};
             const result = await repository.create(input);
 
@@ -196,7 +201,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const input: CreateUser = {organizationId: 1, name: "name"};
 
             await expect(repository.create(input)).rejects.toThrow(CreationFailureException);
@@ -207,7 +212,7 @@ describe("UserRepository", () => {
             const error = new Error("insert failed");
             qb.returning.mockRejectedValue(error);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const input: CreateUser = {organizationId: 1, name: "name"};
 
             await expect(repository.create(input)).rejects.toThrow(error);
@@ -224,7 +229,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const input: UpdateUser = {name: "name"};
             const result = await repository.update(1, input);
 
@@ -241,7 +246,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const input: UpdateUser = {name: "name"};
 
             await expect(repository.update(1, input)).rejects.toThrow(UpdateFailureException);
@@ -254,7 +259,7 @@ describe("UserRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(1);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
             const result = await repository.delete(1);
 
             expect(result).toEqual(expectedUser);
@@ -270,7 +275,7 @@ describe("UserRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
@@ -279,7 +284,7 @@ describe("UserRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(NotFoundException);
         });
@@ -297,8 +302,33 @@ describe("UserRepository", () => {
             await db.destroy();
         });
 
+        it("audits the acting user on create and only rewrites updatedByUserId on update", async () => {
+        const seed = await new OrganizationRepository(logger, db, actingUser).create({name: "Seed"}),
+            users = new UserRepository(logger, db, actingUser),
+            author = await users.create({organizationId: seed.id, name: "Alice"}),
+            editor = await users.create({organizationId: seed.id, name: "Bob"});
+        let currentUserId: number | null = author.id;
+        const acting = {getCurrentUserId: () => currentUserId};
+        const repository = new UserRepository(logger, db, acting);
+        const created = await repository.create({organizationId: seed.id, name: "Carol"});
+        expect(created.createdByUserId).toBe(author.id);
+        expect(created.updatedByUserId).toBe(author.id);
+
+        currentUserId = editor.id;
+        const updated = await repository.update(created.id, {name: "Carol B"});
+        expect(updated.createdByUserId).toBe(author.id);
+        expect(updated.updatedByUserId).toBe(editor.id);
+        });
+
+        it("leaves the audit columns null when nobody is identified", async () => {
+            const seed = await new OrganizationRepository(logger, db, actingUser).create({name: "Seed"});
+        const created = await new UserRepository(logger, db, actingUser).create({organizationId: seed.id, name: "Carol"});
+        expect(created.createdByUserId).toBeNull();
+        expect(created.updatedByUserId).toBeNull();
+        });
+
         it("rejects creating a user with a non-existent organization", async () => {
-            const repository = new UserRepository(logger, db);
+            const repository = new UserRepository(logger, db, actingUser);
 
             await expect(repository.create({organizationId: 999, name: "Ada"})).rejects.toThrow(
                 /FOREIGN KEY constraint failed/,
@@ -306,9 +336,9 @@ describe("UserRepository", () => {
         });
 
         it("creates, lists, reads, updates and deletes a user attached to an existing organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new UserRepository(logger, db);
+                repository = new UserRepository(logger, db, actingUser);
 
             const created = await repository.create({organizationId: organization.id, name: "Ada"});
             expect(created.organizationId).toBe(organization.id);
@@ -329,9 +359,9 @@ describe("UserRepository", () => {
         });
 
         it("deletes a user when its organization is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new UserRepository(logger, db);
+                repository = new UserRepository(logger, db, actingUser);
 
             const created = await repository.create({organizationId: organization.id, name: "Ada"});
 

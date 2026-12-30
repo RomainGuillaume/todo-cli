@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {formatAuditDate, resolveAuditNames} from "./audit";
+import {formatAuditDate, resolveAuditNames, toAuditCells, toAuditJson} from "./audit";
 
 const users = (names: Record<number, string>) => ({
 	findOne: vi.fn(async (id: number) => (names[id] ? {id, name: names[id]} : null) as never),
@@ -31,5 +31,26 @@ describe("resolveAuditNames", () => {
 describe("formatAuditDate", () => {
 	it("formats a date as YYYY-MM-DD", () => {
 		expect(formatAuditDate(new Date("2026-12-30T23:00:00Z"))).toBe("2026-12-30");
+	});
+});
+
+describe("toAuditCells / toAuditJson", () => {
+	const entity = {createdAt: new Date("2026-12-01T10:00:00Z"), updatedAt: new Date("2026-12-30T10:00:00Z")};
+
+	it("builds the detail cells, empty for an unknown author", () => {
+		expect(toAuditCells(entity, {createdBy: "Alice", updatedBy: ""})).toEqual({
+			createdBy: "Alice",
+			updatedAt: "2026-12-30",
+			updatedBy: "",
+		});
+	});
+
+	it("builds the JSON keys, null for an unknown author", () => {
+		expect(toAuditJson(entity, {createdBy: "", updatedBy: "Bob"})).toEqual({
+			createdAt: "2026-12-01",
+			createdBy: null,
+			updatedAt: "2026-12-30",
+			updatedBy: "Bob",
+		});
 	});
 });

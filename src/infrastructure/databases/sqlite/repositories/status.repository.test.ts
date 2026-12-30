@@ -3,6 +3,7 @@ import {StatusRepository} from "./status.repository.js";
 import {OrganizationRepository} from "./organization.repository.js";
 import {ProjectRepository} from "./project.repository.js";
 import {DbSqliteClient} from "../db-sqlite-client.js";
+import {UserRepository} from "./user.repository.js";
 import {Logger} from "../../../adapters/logger/logger.js";
 import type {IDbPort} from "../../../../core/ports/database/db-port.interface.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
@@ -17,6 +18,9 @@ import {DeletionFailureException} from "../../../../core/errors/resource/deletio
 import {InvalidScopeException} from "../../../../core/errors/validation/invalid-scope.exception.js";
 import {statusTableName} from "../models/status/status.model.js";
 import type {StatusModel} from "../models/status/status.model.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
+
+const actingUser: ActingUserPort = {getCurrentUserId: () => null};
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -41,6 +45,8 @@ const expectedStatus: Status = {
     projectId: null,
     createdAt: new Date(now),
     updatedAt: new Date(now),
+    createdByUserId: null,
+    updatedByUserId: null,
 };
 
 type Qb = {
@@ -99,7 +105,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const result = await repository.get(1);
 
             expect(result).toEqual(expectedStatus);
@@ -110,7 +116,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(NotFoundException);
         });
@@ -120,7 +126,7 @@ describe("StatusRepository", () => {
             const error = new Error("db down");
             qb.first.mockRejectedValue(error);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(error);
         });
@@ -131,7 +137,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toEqual(expectedStatus);
@@ -141,7 +147,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toBeNull();
@@ -153,7 +159,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.orderBy.mockResolvedValue([modelRow(), modelRow({id: 2})]);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const result = await repository.find();
 
             expect(result.data).toHaveLength(2);
@@ -166,7 +172,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: CreateStatus = {icon: "✅", name: "Done", organizationId: 1};
             const result = await repository.create(input);
 
@@ -179,7 +185,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: CreateStatus = {icon: "✅", name: "Done", organizationId: 1};
 
             await expect(repository.create(input)).rejects.toThrow(CreationFailureException);
@@ -188,7 +194,7 @@ describe("StatusRepository", () => {
         it("throws InvalidScopeException when neither organization nor project is provided", async () => {
             const {db} = makeMockDb();
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: CreateStatus = {icon: "✅", name: "Done"};
 
             await expect(repository.create(input)).rejects.toThrow(InvalidScopeException);
@@ -197,7 +203,7 @@ describe("StatusRepository", () => {
         it("throws InvalidScopeException when both organization and project are provided", async () => {
             const {db} = makeMockDb();
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: CreateStatus = {icon: "✅", name: "Done", organizationId: 1, projectId: 1};
 
             await expect(repository.create(input)).rejects.toThrow(InvalidScopeException);
@@ -209,7 +215,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: UpdateStatus = {icon: "✅", name: "Done", organizationId: 1, projectId: null};
             const result = await repository.update(1, input);
 
@@ -221,7 +227,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: UpdateStatus = {icon: "✅", name: "Done", organizationId: 1, projectId: null};
 
             await expect(repository.update(1, input)).rejects.toThrow(UpdateFailureException);
@@ -230,7 +236,7 @@ describe("StatusRepository", () => {
         it("throws InvalidScopeException when neither organization nor project is provided", async () => {
             const {db} = makeMockDb();
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const input: UpdateStatus = {icon: "✅", name: "Done", organizationId: null, projectId: null};
 
             await expect(repository.update(1, input)).rejects.toThrow(InvalidScopeException);
@@ -243,7 +249,7 @@ describe("StatusRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(1);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
             const result = await repository.delete(1);
 
             expect(result).toEqual(expectedStatus);
@@ -254,7 +260,7 @@ describe("StatusRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
@@ -263,7 +269,7 @@ describe("StatusRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(NotFoundException);
         });
@@ -281,10 +287,35 @@ describe("StatusRepository", () => {
             await db.destroy();
         });
 
+        it("audits the acting user on create and only rewrites updatedByUserId on update", async () => {
+        const seed = await new OrganizationRepository(logger, db, actingUser).create({name: "Seed"}),
+            users = new UserRepository(logger, db, actingUser),
+            author = await users.create({organizationId: seed.id, name: "Alice"}),
+            editor = await users.create({organizationId: seed.id, name: "Bob"});
+        let currentUserId: number | null = author.id;
+        const acting = {getCurrentUserId: () => currentUserId};
+        const repository = new StatusRepository(logger, db, acting);
+        const created = await repository.create({icon: "📋", name: "Todo", organizationId: seed.id});
+        expect(created.createdByUserId).toBe(author.id);
+        expect(created.updatedByUserId).toBe(author.id);
+
+        currentUserId = editor.id;
+        const updated = await repository.update(created.id, {icon: "✅", name: "Todo", organizationId: seed.id, projectId: null});
+        expect(updated.createdByUserId).toBe(author.id);
+        expect(updated.updatedByUserId).toBe(editor.id);
+        });
+
+        it("leaves the audit columns null when nobody is identified", async () => {
+            const seed = await new OrganizationRepository(logger, db, actingUser).create({name: "Seed"});
+        const created = await new StatusRepository(logger, db, actingUser).create({icon: "📋", name: "Todo", organizationId: seed.id});
+        expect(created.createdByUserId).toBeNull();
+        expect(created.updatedByUserId).toBeNull();
+        });
+
         it("creates a status attached to an organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new StatusRepository(logger, db);
+                repository = new StatusRepository(logger, db, actingUser);
 
             const created = await repository.create({icon: "✅", name: "Done", organizationId: organization.id});
 
@@ -294,11 +325,11 @@ describe("StatusRepository", () => {
         });
 
         it("creates a status attached to a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
-                repository = new StatusRepository(logger, db);
+                repository = new StatusRepository(logger, db, actingUser);
 
             const created = await repository.create({icon: "✅", name: "Done", projectId: project.id});
 
@@ -307,7 +338,7 @@ describe("StatusRepository", () => {
         });
 
         it("rejects creating a status attached to a non-existent organization", async () => {
-            const repository = new StatusRepository(logger, db);
+            const repository = new StatusRepository(logger, db, actingUser);
 
             await expect(
                 repository.create({icon: "✅", name: "Done", organizationId: 999}),
@@ -315,9 +346,9 @@ describe("StatusRepository", () => {
         });
 
         it("rejects two statuses sharing the same slug within the same organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new StatusRepository(logger, db);
+                repository = new StatusRepository(logger, db, actingUser);
 
             await repository.create({icon: "✅", name: "Done", organizationId: organization.id});
 
@@ -327,10 +358,10 @@ describe("StatusRepository", () => {
         });
 
         it("allows two statuses sharing the same slug in different organizations", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organizationA = await organizationRepository.create({name: "Acme"}),
                 organizationB = await organizationRepository.create({name: "Globex"}),
-                repository = new StatusRepository(logger, db);
+                repository = new StatusRepository(logger, db, actingUser);
 
             const statusA = await repository.create({icon: "✅", name: "Done", organizationId: organizationA.id}),
                 statusB = await repository.create({icon: "✅", name: "Done", organizationId: organizationB.id});
@@ -340,9 +371,9 @@ describe("StatusRepository", () => {
         });
 
         it("deletes a status when its organization is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new StatusRepository(logger, db);
+                repository = new StatusRepository(logger, db, actingUser);
 
             const created = await repository.create({icon: "✅", name: "Done", organizationId: organization.id});
 

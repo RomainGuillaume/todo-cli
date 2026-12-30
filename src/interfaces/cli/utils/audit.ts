@@ -48,3 +48,39 @@ export async function resolveAuditNames(
 export function formatAuditDate(date: Date): string {
 	return date.toISOString().slice(0, 10);
 }
+
+/**
+ * Columns appended to the detail ("cat") view of an audited entity, after its
+ * existing `createdAt` column (ADR-0007 point 4).
+ */
+export const AUDIT_DETAIL_COLUMNS = ["createdBy", "updatedAt", "updatedBy"];
+
+/**
+ * Builds the audit cells added to a detail row. An unknown author is an empty cell.
+ * @param entity - The audited entity.
+ * @param names - The resolved names of its creator and last modifier.
+ * @returns The `createdBy`, `updatedAt` and `updatedBy` cells.
+ */
+export function toAuditCells(entity: {updatedAt: Date}, names: AuditNames): Record<string, string> {
+	return {
+		createdBy: names.createdBy,
+		updatedAt: formatAuditDate(entity.updatedAt),
+		updatedBy: names.updatedBy,
+	};
+}
+
+/**
+ * Builds the audit keys added to a JSON export. Unknown authors are `null`.
+ * `apply` ignores them (the input schemas are not strict).
+ * @param entity - The audited entity.
+ * @param names - The resolved names of its creator and last modifier.
+ * @returns The `createdAt`, `createdBy`, `updatedAt` and `updatedBy` keys.
+ */
+export function toAuditJson(entity: {createdAt: Date; updatedAt: Date}, names: AuditNames): Record<string, string | null> {
+	return {
+		createdAt: formatAuditDate(entity.createdAt),
+		createdBy: names.createdBy || null,
+		updatedAt: formatAuditDate(entity.updatedAt),
+		updatedBy: names.updatedBy || null,
+	};
+}

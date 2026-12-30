@@ -6,6 +6,7 @@ import type {ProjectQuery} from "../../../../core/entities/project/project.query
 import type {ProjectRepositoryPort} from "../../../../core/ports/repositories/project.repository.port.js";
 import type {UpdateProject} from "../../../../core/entities/project/update/update-project.entity.js";
 import type {User} from "../../../../core/entities/user/user.entity.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
@@ -35,10 +36,12 @@ export class ProjectRepository implements ProjectRepositoryPort {
     /**
      * @param logger - Logger used to debug repository operations.
      * @param db - Database port used to execute queries.
+     * @param actingUser - Port resolving who acts, used to audit creations and updates.
      */
     public constructor(
         private readonly logger: ILoggerPort,
-        private readonly db: Pick<IDbPort, "getClient">
+        private readonly db: Pick<IDbPort, "getClient">,
+        private readonly actingUser: ActingUserPort
     ) {
     }
 
@@ -153,7 +156,7 @@ export class ProjectRepository implements ProjectRepositoryPort {
 
         try {
             const [row] = await this.db.getClient()(projectTableName)
-                .insert(createProjectToPersistent(value))
+                .insert(createProjectToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
@@ -197,7 +200,7 @@ export class ProjectRepository implements ProjectRepositoryPort {
         try {
             const [row] = await this.db.getClient()(projectTableName)
                 .where({id})
-                .update(updateProjectToPersistent(value))
+                .update(updateProjectToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
