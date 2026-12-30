@@ -7,7 +7,7 @@ import type {OrganizationRepositoryPort} from "../../../../core/ports/repositori
 import type {UpdateOrganization} from "../../../../core/entities/organization/update/update-organization.entity.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import type {IDbPort} from "../../../../core/ports/database/db-port.interface.js";
@@ -16,7 +16,7 @@ import {
     createOrganizationToPersistent,
     persistentToOrganization,
     updateOrganizationToPersistent,
-} from "../adaptators/organization/organization.adaptator.js";
+} from "../adapters/organization/organization.adapter.js";
 
 /**
  * Repository for organizations backed by SQLite.
@@ -226,7 +226,7 @@ export class OrganizationRepository implements OrganizationRepositoryPort {
      * @param id - Identifier of the organization to delete.
      * @returns The deleted organization.
      * @throws {NotFoundException} When no organization matches the given id.
-     * @throws {DeletationFailureException} When the deletion did not remove a row.
+     * @throws {DeletionFailureException} When the deletion did not remove a row.
      */
     public async delete(id: Id): Promise<Organization> {
         this.logger.debug(`Deleting ${organizationTableName}`, {table: organizationTableName, id});
@@ -242,14 +242,14 @@ export class OrganizationRepository implements OrganizationRepositoryPort {
                     deleted
                 });
 
-                throw new DeletationFailureException(organizationTableName, id);
+                throw new DeletionFailureException(organizationTableName, id);
             }
 
             this.logger.debug(`${organizationTableName} deleted`, {table: organizationTableName, id});
 
             return organizationToDeleted;
         } catch (e: unknown) {
-            if (e instanceof NotFoundException || e instanceof DeletationFailureException) {
+            if (e instanceof NotFoundException || e instanceof DeletionFailureException) {
                 throw e;
             }
 

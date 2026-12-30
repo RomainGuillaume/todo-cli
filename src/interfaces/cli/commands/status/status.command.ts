@@ -199,7 +199,7 @@ async function hasLinkedTickets(_statusId: Id): Promise<boolean> {
     return false;
 }
 
-export const createStatusCommand = new Command()
+const createStatusCommand = new Command()
     .name("add")
     .description("Crée un status")
     .action(async () => {
@@ -230,7 +230,7 @@ export const createStatusCommand = new Command()
         console.log(chalk.cyan(`✔ - Status "${status.icon} ${status.name}" (${status.slug}) saved`));
     });
 
-export const listStatusCommand = new Command()
+const listStatusCommand = new Command()
     .name("ls")
     .aliases(["all", "list"])
     .description("Liste les status")
@@ -246,7 +246,7 @@ export const listStatusCommand = new Command()
         await renderRows(statuses.map(toDisplayRow), STATUS_COLUMNS, options);
     });
 
-export const showStatusCommand = new Command()
+const showStatusCommand = new Command()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Affiche le détail d'un status")
@@ -277,7 +277,7 @@ export const showStatusCommand = new Command()
         await renderRows(rows, STATUS_DETAIL_COLUMNS, options);
     });
 
-export const removeStatusCommand = new Command()
+const removeStatusCommand = new Command()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Supprime un status")

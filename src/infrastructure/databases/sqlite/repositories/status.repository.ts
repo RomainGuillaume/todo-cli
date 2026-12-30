@@ -7,7 +7,7 @@ import type {StatusRepositoryPort} from "../../../../core/ports/repositories/sta
 import type {UpdateStatus} from "../../../../core/entities/status/update/update-status.entity.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import {assertExactlyOneScope} from "../../../../core/validators/exactly-one-scope.validator.js";
@@ -17,7 +17,7 @@ import {
     createStatusToPersistent,
     persistentToStatus,
     updateStatusToPersistent,
-} from "../adaptators/status/status.adaptator.js";
+} from "../adapters/status/status.adapter.js";
 
 /**
  * Repository for ticket statuses backed by SQLite.
@@ -231,7 +231,7 @@ export class StatusRepository implements StatusRepositoryPort {
      * @param id - Identifier of the status to delete.
      * @returns The deleted status.
      * @throws {NotFoundException} When no status matches the given id.
-     * @throws {DeletationFailureException} When the deletion did not remove a row.
+     * @throws {DeletionFailureException} When the deletion did not remove a row.
      */
     public async delete(id: Id): Promise<Status> {
         this.logger.debug(`Deleting ${statusTableName}`, {table: statusTableName, id});
@@ -247,14 +247,14 @@ export class StatusRepository implements StatusRepositoryPort {
                     deleted
                 });
 
-                throw new DeletationFailureException(statusTableName, id);
+                throw new DeletionFailureException(statusTableName, id);
             }
 
             this.logger.debug(`${statusTableName} deleted`, {table: statusTableName, id});
 
             return statusToDeleted;
         } catch (e: unknown) {
-            if (e instanceof NotFoundException || e instanceof DeletationFailureException) {
+            if (e instanceof NotFoundException || e instanceof DeletionFailureException) {
                 throw e;
             }
 

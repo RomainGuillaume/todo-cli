@@ -10,7 +10,7 @@ import type {UpdateUser} from "../../../../core/entities/user/update/update-user
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {userTableName} from "../models/user/user.model.js";
 import type {UserModel} from "../models/user/user.model.js";
 import {DbSqliteClient} from "../db-sqlite-client.js";
@@ -265,14 +265,14 @@ describe("UserRepository", () => {
             );
         });
 
-        it("throws DeletationFailureException when no row is deleted", async () => {
+        it("throws DeletionFailureException when no row is deleted", async () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
             const repository = new UserRepository(logger, db);
 
-            await expect(repository.delete(1)).rejects.toThrow(DeletationFailureException);
+            await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
 
         it("throws NotFoundException when the user does not exist", async () => {

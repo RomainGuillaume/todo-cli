@@ -7,7 +7,7 @@ import type {UserRepositoryPort} from "../../../../core/ports/repositories/user.
 import type {UpdateUser} from "../../../../core/entities/user/update/update-user.entity.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import type {IDbPort} from "../../../../core/ports/database/db-port.interface.js";
@@ -16,7 +16,7 @@ import {
     createUserToPersistent,
     persistentToUser,
     updateUserToPersistent,
-} from "../adaptators/user/user.adaptator.js";
+} from "../adapters/user/user.adapter.js";
 
 /**
  * Repository for users backed by SQLite.
@@ -226,7 +226,7 @@ export class UserRepository implements UserRepositoryPort {
      * @param id - Identifier of the user to delete.
      * @returns The deleted user.
      * @throws {NotFoundException} When no user matches the given id.
-     * @throws {DeletationFailureException} When the deletion did not remove a row.
+     * @throws {DeletionFailureException} When the deletion did not remove a row.
      */
     public async delete(id: Id): Promise<User> {
         this.logger.debug(`Deleting ${userTableName}`, {table: userTableName, id});
@@ -242,14 +242,14 @@ export class UserRepository implements UserRepositoryPort {
                     deleted
                 });
 
-                throw new DeletationFailureException(userTableName, id);
+                throw new DeletionFailureException(userTableName, id);
             }
 
             this.logger.debug(`${userTableName} deleted`, {table: userTableName, id});
 
             return userToDeleted;
         } catch (e: unknown) {
-            if (e instanceof NotFoundException || e instanceof DeletationFailureException) {
+            if (e instanceof NotFoundException || e instanceof DeletionFailureException) {
                 throw e;
             }
 
