@@ -36,6 +36,8 @@ import {
 } from "../../../../core/entities/ticket-type/ticket-type.input-schema.js";
 import {AddFieldToTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/add-field-to-ticket-type.use-case.js";
 import {RemoveFieldFromTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/remove-field-from-ticket-type.use-case.js";
+import {UpdateFieldOfTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/update-field-of-ticket-type.use-case.js";
+import {updateTicketFieldInputSchema, type UpdateTicketFieldInput} from "../../../../core/entities/ticket-field/ticket-field.input-schema.js";
 import {MissingDefaultValueException} from "../../../../core/errors/validation/missing-default-value.exception.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 
@@ -667,10 +669,164 @@ const removeTicketTypeFieldCommand = createCommand()
         console.log(chalk.cyan(`✔ - Field "${field.label}" removed from type "${type.slug}"`));
     });
 
+/**
+ * Formats a field's default value for the "leave empty to keep ..." prompts.
+ * @param field - The field whose default value is shown.
+ * @returns The default value as text, or "none".
+ */
+function describeDefaultValue(field: TicketField): string {
+    const value = field.content?._value;
+    return value === undefined || value === null ? "none" : String(value);
+}
+
+/**
+ * Prompts for the changes to apply to an existing field, each question being
+ * pre-filled with the field's current value ("leave empty to keep ...").
+ * @param field - The field being updated.
+ * @returns The patch to apply; properties left unchanged are omitted.
+ */
+async function promptFieldUpdate(field: TicketField): Promise<UpdateTicketFieldInput> {
+    const patch: UpdateTicketFieldInput = {};
+
+    const label = (await input({message: `Label (leave empty to keep "${field.label}")`})).trim();
+    if (label !== "") {
+        patch.label = label;
+    }
+
+    const required = await confirm({message: "Is it required?", default: field.required});
+    if (required !== field.required) {
+        patch.required = required;
+    }
+
+    const typeKeys = Object.keys(TicketFieldTypeEnum)
+        .filter((k) => Number.isNaN(Number(k)))
+        .map((k) => ({name: k, value: TicketFieldTypeEnum[k as keyof typeof TicketFieldTypeEnum]}));
+    const fieldType: number = await select({message: "Select the field type", choices: typeKeys, default: field.type});
+    if (fieldType !== field.type) {
+        patch.type = fieldType;
+    }
+
+    const current = describeDefaultValue(field);
+
+    if (fieldType === TicketFieldTypeEnum.DATE) {
+        const choice = await select({
+            message: `Default value? (currently ${current})`,
+            choices: [
+                {name: "Keep", value: "keep"},
+                {name: "None", value: "none"},
+                {name: "Today's date", value: "today"},
+                {name: "A fixed date", value: "fixed"},
+            ],
+        });
+
+        if (choice === "none") {
+            patch.defaultValue = null;
+        } else if (choice === "today") {
+            patch.defaultValue = new Date().toISOString().slice(0, 10);
+        } else if (choice === "fixed") {
+            patch.defaultValue = (await input({message: "Default date (YYYY-MM-DD)"})).trim();
+        }
+    } else if (fieldType === TicketFieldTypeEnum.BOOLEAN) {
+        const choice = await select({
+            message: `Default value? (currently ${current})`,
+            choices: [
+                {name: "Keep", value: "keep"},
+                {name: "None", value: "none"},
+                {name: "True", value: "true"},
+                {name: "False", value: "false"},
+            ],
+        });
+
+        if (choice === "none") {
+            patch.defaultValue = null;
+        } else if (choice !== "keep") {
+            patch.defaultValue = choice === "true";
+        }
+    } else {
+        const raw = (await input({message: `Default value (leave empty to keep "${current}", "-" for none)`})).trim();
+
+        if (raw === "-") {
+            patch.defaultValue = null;
+        } else if (raw !== "") {
+            patch.defaultValue = fieldType === TicketFieldTypeEnum.NUMBER ? Number(raw) : raw;
+        }
+    }
+
+    return patch;
+}
+
+const updateTicketTypeFieldCommand = createCommand()
+    .name("update")
+    .description("Updates a field of an existing ticket type (label, required, type, default value)")
+    .argument("<slug>", "Slug of the ticket type")
+    .argument("<field>", "Name or label of the field to update")
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .action(async (slug: string, fieldIdentifier: string, input_: string | undefined, options: ScopeDisambiguationOptions) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const type = await resolveSingleTicketType(ticketTypeRepository, organizationRepository, projectRepository, slug, options);
+
+        if (!type) {
+            return;
+        }
+
+        const {data: allFields} = await ticketFieldRepository.find();
+        const field = allFields.find(candidate =>
+            candidate.ticketTypeId === type.id && (candidate.name === fieldIdentifier || candidate.label === fieldIdentifier));
+
+        if (!field) {
+            console.error(chalk.red(`Error: no field named "${fieldIdentifier}" found on type "${type.slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const resolved = await resolveInputOrPrintError(input_, updateTicketFieldInputSchema, "update");
+
+        if (resolved === null) {
+            return;
+        }
+
+        const patch = resolved.mode === "interactive" ? await promptFieldUpdate(field) : resolved.data;
+
+        if (Object.keys(patch).length === 0) {
+            console.log(chalk.cyan(`✔ - Field "${field.label}" of type "${type.slug}" unchanged`));
+            return;
+        }
+
+        try {
+            const updated = await db.getClient().transaction(async trx => {
+                const transactionDb = {getClient: () => trx};
+                const logger = new Logger("repository");
+                const useCase = new UpdateFieldOfTicketTypeUseCase(
+                    new TicketFieldRepository(logger, transactionDb),
+                    new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
+                );
+                return await useCase.execute(field.id, patch);
+            });
+
+            console.log(chalk.cyan(`✔ - Field "${updated.label}" of type "${type.slug}" updated`));
+        } catch (e: unknown) {
+            if (e instanceof MissingDefaultValueException) {
+                console.error(chalk.red(`Error: ${e.message}`));
+                process.exitCode = 1;
+                return;
+            }
+
+            throw e;
+        }
+    });
+
 const ticketTypeFieldCommand = createCommand()
     .name("field")
     .description("Manages a ticket type's fields")
     .addCommand(addTicketTypeFieldCommand)
+    .addCommand(updateTicketTypeFieldCommand)
     .addCommand(removeTicketTypeFieldCommand);
 
 const TICKET_TYPE_INPUT_COLUMNS = Object.keys(updateTicketTypeInputSchema.shape);

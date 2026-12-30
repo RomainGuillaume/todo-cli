@@ -1,6 +1,6 @@
 # Phase 46 — `tea type field update <slug> <field> [input]`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-46.md`
 
@@ -51,13 +51,13 @@ n'ont pas d'équivalent « update » aujourd'hui.
 | 3 | Commande `tea type field update` | `ticket-type.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea type field update <slug> <field> '{"label": "..."}'` modifie le label d'un champ déclaré.
-- [ ] `tea type field update <slug> <field> '{"required": true}'` sans défaut échoue avec le même message que
+- [x] `tea type field update <slug> <field> '{"label": "..."}'` modifie le label d'un champ déclaré.
+- [x] `tea type field update <slug> <field> '{"required": true}'` sans défaut échoue avec le même message que
   `tea type field add` aujourd'hui (garde-fou inchangé).
-- [ ] Changer la valeur par défaut d'un champ n'affecte pas les tickets qui ont déjà une valeur pour ce champ
+- [x] Changer la valeur par défaut d'un champ n'affecte pas les tickets qui ont déjà une valeur pour ce champ
   (seule la déclaration change, pas les données déjà saisies).
-- [ ] Mode interactif propose les valeurs actuelles du champ comme défauts (« leave empty to keep X »).
-- [ ] Tous les tests existants passent.
+- [x] Mode interactif propose les valeurs actuelles du champ comme défauts (« leave empty to keep X »).
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test
