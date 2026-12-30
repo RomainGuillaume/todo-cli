@@ -15,7 +15,9 @@ import {
 } from "../../../../infrastructure/databases/sqlite/repositories/ticket-field.repository.js";
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
-import {resolveCurrentProject} from "../../utils/current-project.js";
+import {resolveCurrentProject, resolveTicketListScope} from "../../utils/current-project.js";
+import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
+import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
@@ -331,7 +333,11 @@ export const createTicketCommand = createCommand()
             return;
         }
 
-        const project = await resolveCurrentProject(projectRepository, options.project);
+        const project = await resolveCurrentProject(
+            projectRepository,
+            options.project,
+            new ConfigService().load().currentProjectSlug,
+        );
 
         if (!project) {
             return;
@@ -431,10 +437,29 @@ export const listTicketCommand = createCommand()
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
-        const project = await resolveCurrentProject(projectRepository, options.project);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const config = new ConfigService().load();
 
-        if (!project) {
+        const {data: allProjects} = await projectRepository.find();
+        const {data: allOrganizations} = await organizationRepository.find();
+        const scope = resolveTicketListScope(
+            {
+                projectSlug: options.project,
+                preferredProjectSlug: config.currentProjectSlug,
+                preferredOrganizationSlug: config.currentOrganizationSlug,
+            },
+            allProjects,
+            allOrganizations,
+        );
+
+        if (!scope.ok) {
+            console.error(chalk.red(`Error: ${scope.error}`));
+            process.exitCode = 1;
             return;
+        }
+
+        for (const warning of scope.warnings) {
+            console.error(chalk.yellow(`Warning: ${warning}`));
         }
 
         const {data: allTickets} = await ticketRepository.find();
@@ -442,7 +467,9 @@ export const listTicketCommand = createCommand()
         const {data: allStatuses} = await statusRepository.find();
         const {data: allFields} = await ticketFieldRepository.find();
 
-        let tickets = allTickets.filter(ticket => ticket.projectId === project.id);
+        let tickets = scope.projectIds === null
+            ? allTickets
+            : allTickets.filter(ticket => scope.projectIds!.has(ticket.projectId));
 
         if (types) {
             const typeSlugs = types.split(",").map(slug => slug.trim()).filter(Boolean);

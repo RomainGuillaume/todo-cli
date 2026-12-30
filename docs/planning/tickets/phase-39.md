@@ -1,6 +1,6 @@
 # Phase 39 — Préférence projet/organisation branchée sur `ticket` et `project`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-39.md`
 
@@ -55,15 +55,15 @@ l'organisation courante si aucun projet n'est sélectionné, ou ne filtre plus s
 | 3 | `tea project ls`/`cat` : ligne d'information sur l'organisation courante | `project.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea ticket add`/`update` utilisent `currentProjectSlug` quand `--project` est absent et qu'aucun projet
+- [x] `tea ticket add`/`update` utilisent `currentProjectSlug` quand `--project` est absent et qu'aucun projet
   unique n'existe (avant, cela échouait avec « several projects exist »).
-- [ ] `tea ls` sans `--project` et sans préférence de projet, mais avec `currentOrganizationSlug` définie, liste
+- [x] `tea ls` sans `--project` et sans préférence de projet, mais avec `currentOrganizationSlug` définie, liste
   les tickets de tous les projets de cette organisation.
-- [ ] `tea ls` sans aucune préférence liste tous les tickets, toutes organisations confondues, sans erreur.
-- [ ] `tea ls --project <slug>` continue de filtrer strictement sur ce projet, sans toucher à la préférence
+- [x] `tea ls` sans aucune préférence liste tous les tickets, toutes organisations confondues, sans erreur.
+- [x] `tea ls --project <slug>` continue de filtrer strictement sur ce projet, sans toucher à la préférence
   persistée.
-- [ ] `tea project ls` affiche une mention de l'organisation courante quand elle est définie.
-- [ ] Tous les tests existants passent.
+- [x] `tea project ls` affiche une mention de l'organisation courante quand elle est définie.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test

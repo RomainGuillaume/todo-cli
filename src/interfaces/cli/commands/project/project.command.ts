@@ -2,6 +2,7 @@ import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
 import {createCommand} from "../../utils/command-factory.js";
+import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -35,6 +36,19 @@ type ListOptions = {
 type OrganizationScopedOptions = {
     organization?: string;
 };
+
+/**
+ * Prints the currently selected organization (`tea config use --organization`), if any.
+ * Purely informative: it never filters the projects. Written to the standard error so
+ * that json/md outputs and redirections stay clean.
+ */
+function printCurrentOrganization(): void {
+    const slug = new ConfigService().load().currentOrganizationSlug;
+
+    if (slug) {
+        console.error(chalk.gray(`Current organization: ${slug}`));
+    }
+}
 
 /**
  * Projects a project entity into a flat, displayable row.
@@ -336,6 +350,7 @@ const listProjectCommand = createCommand()
 
         const {data} = await projectRepository.find();
 
+        printCurrentOrganization();
         await renderRows(data.map(toDisplayRow), PROJECT_COLUMNS, options);
     });
 
@@ -370,6 +385,7 @@ const showProjectCommand = createCommand()
 
         const rows = await Promise.all(matches.map(project => toDetailRow(project, projectRepository)));
 
+        printCurrentOrganization();
         await renderRows(rows, PROJECT_DETAIL_COLUMNS, options);
     });
 

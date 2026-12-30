@@ -125,3 +125,24 @@ it("config use rejects unknown slugs and missing options without persisting", ()
 
     expect(readFileSync(join(home, "tea/config.json"), "utf8")).toBe(before);
 });
+
+it("ls no longer fails with several projects and no selection, and reports unknown --project", () => {
+    run("config", "init");
+    run("org", "add", JSON.stringify({name: "Acme"}));
+    run("org", "add", JSON.stringify({name: "Globex"}));
+    run("project", "add", JSON.stringify({name: "Core", organizationSlug: "acme"}));
+    run("project", "add", JSON.stringify({name: "Other", organizationSlug: "globex"}));
+
+    // Before Phase 39 this failed with "several projects exist".
+    expect(() => run("ls")).not.toThrow();
+    run("config", "use", "--organization", "acme");
+    expect(() => run("ls")).not.toThrow();
+    run("config", "use", "--project", "core");
+    expect(() => run("ls")).not.toThrow();
+
+    const unknown = runFailing("ls", "--project", "ghost");
+    expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toContain('no project found with slug "ghost"');
+    // An explicit --project never rewrites the persisted preference.
+    expect(JSON.parse(readFileSync(join(home, "tea/config.json"), "utf8")).currentProjectSlug).toBe("core");
+});
