@@ -1,6 +1,9 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {select} from "@inquirer/prompts";
 import type {ProjectRepository} from "../../../infrastructure/databases/sqlite/repositories/project.repository";
-import {resolveCurrentProject, resolveTicketListScope} from "./current-project";
+import {resolveCurrentProject, resolveCurrentProjectOrPrompt, resolveTicketListScope} from "./current-project";
+
+vi.mock("@inquirer/prompts", () => ({select: vi.fn()}));
 
 const core = {id: 1, slug: "core", organizationId: 10};
 const web = {id: 2, slug: "web", organizationId: 10};
@@ -57,6 +60,43 @@ describe("resolveCurrentProject", () => {
     it("keeps the no-project error", async () => {
         expect(await resolveCurrentProject(repositoryOf())).toBeNull();
         expect(String(errors.mock.calls[0][0])).toContain("no project found");
+    });
+});
+
+describe("resolveCurrentProjectOrPrompt", () => {
+    beforeEach(() => {
+        vi.mocked(select).mockReset();
+    });
+
+    it("prompts when several projects exist, with no --project and no preference", async () => {
+        vi.mocked(select).mockResolvedValue(web);
+
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web, other))).toEqual(web);
+        expect(select).toHaveBeenCalledTimes(1);
+        expect(errors).not.toHaveBeenCalled();
+    });
+
+    it("does not prompt when a preference is set", async () => {
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), undefined, "web")).toEqual(web);
+        expect(select).not.toHaveBeenCalled();
+    });
+
+    it("does not prompt when --project is given", async () => {
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), "core")).toEqual(core);
+        expect(select).not.toHaveBeenCalled();
+    });
+
+    it("does not prompt with a single project", async () => {
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core))).toEqual(core);
+        expect(select).not.toHaveBeenCalled();
+    });
+
+    it("keeps the errors of resolveCurrentProject without prompting", async () => {
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf())).toBeNull();
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), "ghost")).toBeNull();
+        expect(await resolveCurrentProjectOrPrompt(repositoryOf(core, web), undefined, "gone")).toBeNull();
+        expect(select).not.toHaveBeenCalled();
+        expect(process.exitCode).toBe(1);
     });
 });
 

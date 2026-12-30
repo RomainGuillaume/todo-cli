@@ -1,3 +1,4 @@
+import {select} from "@inquirer/prompts";
 import chalk from "chalk";
 import type {Id} from "../../../core/data/id.type.js";
 import type {Project} from "../../../core/entities/project/project.entity.js";
@@ -64,6 +65,37 @@ export async function resolveCurrentProject(
     console.error(chalk.red("Error: several projects exist, use --project <slug> to pick one."));
     process.exitCode = 1;
     return null;
+}
+
+/**
+ * Interactive variant of {@link resolveCurrentProject}, for the interactive `tea add` only.
+ *
+ * Same resolution (`--project` → preference → single project), except that the one case
+ * which would otherwise fail as ambiguous (several projects, no `--project`, no preference)
+ * prompts the user to pick a project. Every other case, including errors, is delegated
+ * unchanged to {@link resolveCurrentProject}.
+ * @param projectRepository - Repository used to list the projects.
+ * @param projectSlug - An optional `--project` slug.
+ * @param preferredProjectSlug - The persisted `currentProjectSlug` preference, if any.
+ * @returns The resolved or chosen project, or `null` if it could not be resolved (an error is printed).
+ */
+export async function resolveCurrentProjectOrPrompt(
+    projectRepository: ProjectRepository,
+    projectSlug?: string,
+    preferredProjectSlug?: string,
+): Promise<Project | null> {
+    if (!projectSlug && !preferredProjectSlug) {
+        const {data: projects} = await projectRepository.find();
+
+        if (projects.length > 1) {
+            return select({
+                message: "Which project?",
+                choices: projects.map(project => ({name: `${project.name} (${project.slug})`, value: project})),
+            });
+        }
+    }
+
+    return resolveCurrentProject(projectRepository, projectSlug, preferredProjectSlug);
 }
 
 export type TicketListScopeInput = {

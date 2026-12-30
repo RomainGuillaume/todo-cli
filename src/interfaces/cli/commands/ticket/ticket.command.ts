@@ -15,7 +15,7 @@ import {
 } from "../../../../infrastructure/databases/sqlite/repositories/ticket-field.repository.js";
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
-import {resolveCurrentProject, resolveTicketListScope} from "../../utils/current-project.js";
+import {resolveCurrentProject, resolveCurrentProjectOrPrompt, resolveTicketListScope} from "../../utils/current-project.js";
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
@@ -335,7 +335,7 @@ export const createTicketCommand = createCommand()
             return;
         }
 
-        const project = await resolveCurrentProject(
+        const project = await resolveCurrentProjectOrPrompt(
             projectRepository,
             options.project,
             new ConfigService().load().currentProjectSlug,

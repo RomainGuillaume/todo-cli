@@ -1,6 +1,6 @@
 # Phase 41 — `tea ticket add` interactif : demande le projet si ambigu
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-41.md`
 
@@ -36,12 +36,12 @@ ticket quand aucune préférence n'est définie et que plusieurs projets existen
 | 2 | Brancher sur la branche interactive de `createTicketCommand` | `ticket.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea add` (sans argument, sans `--project`, sans préférence, plusieurs projets existants) demande
+- [x] `tea add` (sans argument, sans `--project`, sans préférence, plusieurs projets existants) demande
   interactivement le projet au lieu d'échouer.
-- [ ] `tea add` avec une préférence `currentProjectSlug` définie ne demande rien, utilise directement la
+- [x] `tea add` avec une préférence `currentProjectSlug` définie ne demande rien, utilise directement la
   préférence (comme avant ce ticket).
-- [ ] `tea add '{"project": "...", ...}'` (mode JSON) continue d'exiger `project` dans le payload, sans prompt.
-- [ ] Tous les tests existants passent.
+- [x] `tea add '{"project": "...", ...}'` (mode JSON) continue d'exiger `project` dans le payload, sans prompt.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test
