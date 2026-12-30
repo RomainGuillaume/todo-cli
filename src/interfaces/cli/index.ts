@@ -15,6 +15,8 @@ import {
     exportTicketCommand,
     applyTicketCommand,
 } from "./commands/ticket/ticket.command";
+import {ticketFieldValueCommand} from "./commands/ticket-field-value/ticket-field-value.command";
+import {ticketRelationCommand} from "./commands/ticket-relation/ticket-relation.command";
 import {configCommand} from "./commands/config/config.command";
 import {initCommand} from "./commands/init/init.command.js";
 import {installDbReadyHook} from "./hooks/db-ready.hook.js";
@@ -41,6 +43,8 @@ export const initializeCli = async (): Promise<Command> => {
         .addCommand(updateTicketCommand)
         .addCommand(exportTicketCommand)
         .addCommand(applyTicketCommand)
+        .addCommand(ticketFieldValueCommand)
+        .addCommand(ticketRelationCommand)
         .addCommand(withoutDatabase(versionCommand))
         .addCommand(configCommand)
         .addCommand(initCommand);

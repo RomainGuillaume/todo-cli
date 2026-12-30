@@ -1,6 +1,6 @@
 # Phase 48 — Gestion des fields et relations d'un ticket déjà créé
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-48.md`
 
@@ -48,14 +48,14 @@ manquant répare le ticket » ait un sens observable).
 | 3 | Enregistrement dans le programme CLI | `index.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea field add <id> <fieldName> <value>` modifie un seul champ d'un ticket existant, convertit la valeur
+- [x] `tea field add <id> <fieldName> <value>` modifie un seul champ d'un ticket existant, convertit la valeur
   selon le type déclaré, recalcule `broken`.
-- [ ] `tea field rm <id> <fieldName>` retire la valeur d'un champ.
-- [ ] `tea relation add/rm <id> <relationName> <relatedId>` ajoute/retire une relation, sans passer par `tea
+- [x] `tea field rm <id> <fieldName>` retire la valeur d'un champ.
+- [x] `tea relation add/rm <id> <relationName> <relatedId>` ajoute/retire une relation, sans passer par `tea
   update`.
-- [ ] Un nom de champ inconnu pour le type du ticket produit une erreur claire.
-- [ ] `tea update` reste inchangé et continue de fonctionner.
-- [ ] Tous les tests existants passent.
+- [x] Un nom de champ inconnu pour le type du ticket produit une erreur claire.
+- [x] `tea update` reste inchangé et continue de fonctionner.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test
