@@ -212,9 +212,9 @@ describe("ConfigService", () => {
         });
 
         describe("project configuration layer", () => {
-            const PROJECT_PATH = path.join(process.cwd(), ".tea.json");
+            const PROJECT_PATH = path.join(process.cwd(), "teapot.json");
 
-            it("merges ./.tea.json over the global config file", () => {
+            it("merges ./teapot.json over the global config file", () => {
                 vi.mocked(fs.existsSync).mockImplementation(
                     (p) => p === CONFIG_PATH || p === PROJECT_PATH,
                 );
@@ -236,7 +236,7 @@ describe("ConfigService", () => {
                 expect(config.database.connection.host).toBe("project.local");
             });
 
-            it("uses TEA_FILE instead of ./.tea.json when set", () => {
+            it("uses TEA_FILE instead of ./teapot.json when set", () => {
                 const customPath = "/custom/project-config.json";
                 vi.stubEnv("TEA_FILE", customPath);
                 vi.mocked(fs.existsSync).mockImplementation((p) => p === customPath);

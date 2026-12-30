@@ -18,7 +18,7 @@ const DEV_DB_FILENAME = "./dist/db/tea.db";
  * Priority order (lowest to highest):
  *   1. Default values (initializeConfig)
  *   2. User config file (~/.config/tea/config.json)
- *   3. Project config file (TEA_FILE, or ./.tea.json in the current directory)
+ *   3. Project config file (TEA_FILE, or ./teapot.json in the current directory)
  *   4. Environment variables (TEA_*)
  *
  * DEV mode (TEA_DEV=1) forces the SQLite file to ./dist/db/tea.db
@@ -110,7 +110,7 @@ export class ConfigService {
 
     /**
      * Persists a partial configuration to the project config file (TEA_FILE, or
-     * ./.tea.json in the current directory) and returns the resolved result.
+     * ./teapot.json in the current directory) and returns the resolved result.
      * @param partial - Configuration fields to persist.
      * @returns The validated configuration merged with defaults, reflecting the persisted state.
      */
@@ -128,13 +128,13 @@ export class ConfigService {
 
     /**
      * Resolves the path to the project-level configuration file.
-     * Uses TEA_FILE if set, otherwise ./.tea.json in the current working directory.
+     * Uses TEA_FILE if set, otherwise ./teapot.json in the current working directory.
      * No parent-directory lookup is performed.
      * @returns The absolute or relative path to look for the project config file.
      */
     public getProjectConfigPath(): string {
         const envPath = process.env.TEA_FILE;
-        return envPath && envPath.length > 0 ? envPath : path.join(process.cwd(), ".tea.json");
+        return envPath && envPath.length > 0 ? envPath : path.join(process.cwd(), "teapot.json");
     }
 
     /**
