@@ -20,8 +20,12 @@ import {
 import {ConfigScopeEnum} from "../../../../application/use-cases/init/config-scope.enum.js";
 import {TicketTypeTemplateEnum} from "../../../../application/use-cases/init/ticket-type-template.enum.js";
 import {TICKET_TYPE_TEMPLATES} from "../../../../application/use-cases/init/ticket-type-templates.js";
+import {StatusTemplateEnum} from "../../../../application/use-cases/init/status-template.enum.js";
+import {STATUS_TEMPLATES} from "../../../../application/use-cases/init/status-templates.js";
 import {ApplyOrganizationTemplateUseCase} from "../../../../application/use-cases/init/apply-organization-template.use-case.js";
 import {CreateTicketTypeWithFieldsUseCase} from "../../../../application/use-cases/ticket-type/create-ticket-type-with-fields.use-case.js";
+import {CreateStatusUseCase} from "../../../../application/use-cases/status/create-status.use-case.js";
+import {StatusRepository} from "../../../../infrastructure/databases/sqlite/repositories/status.repository.js";
 import {hasExistingConfiguration} from "../../utils/config-detection.js";
 import {withoutDatabase} from "../../utils/database-aware.js";
 
@@ -150,6 +154,23 @@ async function promptTicketTypeTemplate(): Promise<TicketTypeTemplateEnum> {
 }
 
 /**
+ * Asks which status template to apply (ADR-0004, Lot 6: default / light / jira).
+ * Independent of the ticket type template (separate question, no coupling).
+ * @returns The chosen template.
+ */
+async function promptStatusTemplate(): Promise<StatusTemplateEnum> {
+    return select({
+        message: "Which status template would you want to apply?",
+        choices: [
+            {name: "default — no status created", value: StatusTemplateEnum.DEFAULT},
+            {name: "light — backlog, wip, done, cancel", value: StatusTemplateEnum.LIGHT},
+            {name: "jira — backlog, todo, in-progress, in-review, done, cancelled", value: StatusTemplateEnum.JIRA},
+        ],
+        default: StatusTemplateEnum.DEFAULT,
+    });
+}
+
+/**
  * Runs the `init` assistant: picks an organization template and a database,
  * persists the resulting configuration, then creates the organization, user,
  * project(s) and the chosen ticket type template.
@@ -171,6 +192,7 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
     const database = await promptDatabase(definition.defaultDbClient, defaultFilename);
     const {organizationName, userName, projectNames} = await resolveIdentities(definition);
     const ticketTypeTemplate = await promptTicketTypeTemplate();
+    const statusTemplate = await promptStatusTemplate();
 
     const persist = (partial: Partial<Config>): Promise<Config> =>
         definition.configScope === ConfigScopeEnum.PROJECT
@@ -199,7 +221,12 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
             await createTicketType.execute({...ticketType, organizationId: organization.id});
         }
 
-        await persist({currentUserId: user.id, ticketTypeTemplate});
+        const createStatus = new CreateStatusUseCase(new StatusRepository(repositoryLogger, db));
+        for (const status of STATUS_TEMPLATES[statusTemplate]) {
+            await createStatus.execute({...status, organizationId: organization.id});
+        }
+
+        await persist({currentUserId: user.id, ticketTypeTemplate, statusTemplate});
 
         console.log(
             chalk.cyan(

@@ -25,4 +25,9 @@ export type Config = {
      * organization/project.
      */
     ticketTypeTemplate?: string;
+    /**
+     * Status template applied at initialization (see ADR-0004, Lot 6), independent of
+     * ticketTypeTemplate.
+     */
+    statusTemplate?: string;
 };
