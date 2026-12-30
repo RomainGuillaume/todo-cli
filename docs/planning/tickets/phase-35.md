@@ -1,6 +1,6 @@
 # Phase 35 — `ticket ls`/`cat` et `type ls` : fields toujours affichés, nouveau format sans parenthèses
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-35.md`
 
@@ -54,13 +54,13 @@ parenthèses enveloppantes, au profit d'une liste `nom: valeur;`/`N nom;` à pla
 | 5 | `type ls` : colonne `fields` sans parenthèses | `ticket-type.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea ls` affiche une colonne `fields` listant tous les champs déclarés du type de chaque ticket, y compris
+- [x] `tea ls` affiche une colonne `fields` listant tous les champs déclarés du type de chaque ticket, y compris
   ceux sans valeur (valeur vide), au format `label: valeur;` sans parenthèses.
-- [ ] `tea ls` affiche une colonne `relations` au format `N nom;` par relation présente, sans parenthèses.
-- [ ] `tea cat <id>` affiche la même chose en détail (même contenu que `ls`, juste en vue complète).
-- [ ] `tea type ls` affiche sa colonne `fields` au format `N fields;` sans parenthèses.
-- [ ] `tea export`/`tea apply` restent inchangés (format JSON non affecté).
-- [ ] Tous les tests existants passent après adaptation du format.
+- [x] `tea ls` affiche une colonne `relations` au format `N nom;` par relation présente, sans parenthèses.
+- [x] `tea cat <id>` affiche la même chose en détail (même contenu que `ls`, juste en vue complète).
+- [x] `tea type ls` affiche sa colonne `fields` au format `N fields;` sans parenthèses.
+- [x] `tea export`/`tea apply` restent inchangés (format JSON non affecté).
+- [x] Tous les tests existants passent après adaptation du format.
 
 ## Vérification
     npm test

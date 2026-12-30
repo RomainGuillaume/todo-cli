@@ -81,7 +81,7 @@ function describeScope(type: TicketType, organizations: Organization[], projects
 }
 
 /**
- * Projects a ticket type entity into a flat, displayable row.
+ * Projects a ticket type entity into a flat, displayable row (the `fields` column is a single total, e.g. `3 fields;`).
  * @param type - The ticket type to project.
  * @param fieldCountByTicketTypeId - Number of fields declared by each ticket type.
  * @returns The displayable row.

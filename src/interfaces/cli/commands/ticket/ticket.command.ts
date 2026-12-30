@@ -16,7 +16,7 @@ import {
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
 import {resolveCurrentProject} from "../../utils/current-project.js";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatList, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
@@ -46,7 +46,7 @@ const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.BLACK]: "⬛",
 };
 
-const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt", "relations"];
+const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt", "fields", "relations"];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -82,14 +82,49 @@ function isVisibleFromProject(scoped: {organizationId: Id | null; projectId: Id 
 }
 
 /**
+ * Formats a ticket's fields as `label: value;` pairs, one per field
+ * declared by its type (in declaration order), including those the ticket
+ * has no value for (displayed empty) — Phase 35.
+ * @param ticket - The ticket whose field values are displayed.
+ * @param declaredFields - The fields declared by the ticket's type.
+ * @returns The formatted pairs.
+ */
+function formatTicketFields(ticket: Ticket, declaredFields: TicketField[]): string {
+    return formatFieldValues(declaredFields.map(field => ({label: field.label, value: ticket.fields[field.name]})));
+}
+
+/**
+ * Formats a ticket's relations as `N name;` totals, one per relation name
+ * actually present on the ticket, in order of first appearance (Phase 35).
+ * @param relations - The ticket's relations.
+ * @returns The formatted totals.
+ */
+function formatTicketRelationTotals(relations: {relationName: string}[]): string {
+    const counts = new Map<string, number>();
+
+    for (const relation of relations) {
+        counts.set(relation.relationName, (counts.get(relation.relationName) ?? 0) + 1);
+    }
+
+    return formatListTotals([...counts].map(([label, count]) => ({label, count})));
+}
+
+/**
  * Projects a ticket entity into a flat, displayable row.
  * @param ticket - The ticket to project.
  * @param types - The known ticket types, used to resolve `ticketTypeId`.
  * @param statuses - The known statuses, used to resolve `statusId`.
- * @param relationsCount - Number of relations attached to the ticket, for the `ls` summary column (Phase 31).
+ * @param declaredFields - The fields declared by the ticket's type, for the `fields` column (Phase 35).
+ * @param relations - The ticket's relations, for the `relations` summary column (Phase 31, Phase 35).
  * @returns The displayable row.
  */
-function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[], relationsCount: number): Record<string, unknown> {
+function toDisplayRow(
+    ticket: Ticket,
+    types: TicketType[],
+    statuses: Status[],
+    declaredFields: TicketField[],
+    relations: {relationName: string}[],
+): Record<string, unknown> {
     const type = types.find(candidate => candidate.id === ticket.ticketTypeId);
     const status = statuses.find(candidate => candidate.id === ticket.statusId);
 
@@ -99,7 +134,8 @@ function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[], r
         status: status ? `${status.icon} ${status.name}` : ticket.statusId,
         title: ticket.title,
         createdAt: ticket.createdAt.toISOString().slice(0, 10),
-        relations: formatListTotals([{label: "relations", count: relationsCount}]),
+        fields: formatTicketFields(ticket, declaredFields),
+        relations: formatTicketRelationTotals(relations),
     };
 }
 
@@ -393,6 +429,7 @@ export const listTicketCommand = createCommand()
         const ticketRepository = new TicketRepository(new Logger("repository"), db);
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
         const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
         const project = await resolveCurrentProject(projectRepository, options.project);
 
@@ -403,6 +440,7 @@ export const listTicketCommand = createCommand()
         const {data: allTickets} = await ticketRepository.find();
         const {data: allTypes} = await ticketTypeRepository.find();
         const {data: allStatuses} = await statusRepository.find();
+        const {data: allFields} = await ticketFieldRepository.find();
 
         let tickets = allTickets.filter(ticket => ticket.projectId === project.id);
 
@@ -414,12 +452,18 @@ export const listTicketCommand = createCommand()
             tickets = tickets.filter(ticket => matchingTypeIds.has(ticket.ticketTypeId));
         }
 
-        const relationsCounts = await Promise.all(
+        const ticketsRelations = await Promise.all(
             tickets.map(ticket => ticketRepository.listRelations(ticket.id)),
         );
 
         await renderRows(
-            tickets.map((ticket, index) => toDisplayRow(ticket, allTypes, allStatuses, relationsCounts[index].length)),
+            tickets.map((ticket, index) => toDisplayRow(
+                ticket,
+                allTypes,
+                allStatuses,
+                allFields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
+                ticketsRelations[index],
+            )),
             TICKET_COLUMNS,
             options,
         );
@@ -489,7 +533,7 @@ export const showTicketCommand = createCommand()
             status: status ? `${status.icon} ${status.name}` : ticket.statusId,
             title: ticket.title,
             content: ticket.content,
-            fields: ticket.fields,
+            fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId)),
             relations: formatList(relations.map(relation => `${relation.relationName}: #${relation.ticket.id} ${relation.ticket.title}`)),
         };
 

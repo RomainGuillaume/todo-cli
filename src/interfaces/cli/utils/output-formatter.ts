@@ -119,15 +119,30 @@ export function renderForDisplay(content: string, format?: OutputFormat): string
 }
 
 /**
- * Formats a list of list-type field totals for display in a listing
- * (`ls`/`list`/`all`) column, e.g. `(5 children; 15 fields;)`, instead of
+ * Formats a list of name/count totals for display in a listing
+ * (`ls`/`list`/`all`) column, e.g. `5 relations; 15 fields;`, instead of
  * the list's full content — reserved for listing commands; `cat`/`show`
- * commands display the full list (Phase 32).
+ * commands display the full list (Phase 32). No wrapping parentheses
+ * (Phase 35).
  * @param entries - The totals to format, in order.
- * @returns The formatted summary, the same for every output format (table/json/markdown).
+ * @returns The formatted summary, the same for every output format (table/json/markdown); empty when there is no entry.
  */
 export function formatListTotals(entries: {label: string; count: number}[]): string {
-	return `(${entries.map(entry => `${entry.count} ${entry.label};`).join(" ")})`;
+	return entries.map(entry => `${entry.count} ${entry.label};`).join(" ");
+}
+
+/**
+ * Formats a list of name/value pairs for display, e.g.
+ * `priority: ; points: 5;` — used for a ticket's fields in `ls`/`cat`
+ * (Phase 35). Unlike {@link formatListTotals}, each entry carries a value
+ * (not a count); a missing value is displayed empty.
+ * @param entries - The label/value pairs to format, in order.
+ * @returns The formatted pairs, the same for every output format; empty when there is no entry.
+ */
+export function formatFieldValues(entries: {label: string; value: unknown}[]): string {
+	return entries
+		.map(entry => `${entry.label}: ${entry.value === null || entry.value === undefined ? "" : String(entry.value)};`)
+		.join(" ");
 }
 
 /**

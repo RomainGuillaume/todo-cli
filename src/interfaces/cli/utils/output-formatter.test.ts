@@ -2,7 +2,7 @@ import {describe, it, expect, afterEach} from "vitest";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatList} from "./output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList} from "./output-formatter.js";
 
 const rows = [
 	{slug: "epic", name: "Epic", fields: 3},
@@ -109,21 +109,49 @@ describe("resolveOutputFormat", () => {
 
 describe("formatListTotals", () => {
 	it("formats a single entry", () => {
-		expect(formatListTotals([{label: "children", count: 3}])).toBe("(3 children;)");
+		expect(formatListTotals([{label: "relations", count: 3}])).toBe("3 relations;");
 	});
 
 	it("formats zero as a valid count", () => {
-		expect(formatListTotals([{label: "children", count: 0}])).toBe("(0 children;)");
+		expect(formatListTotals([{label: "relations", count: 0}])).toBe("0 relations;");
 	});
 
 	it("formats several entries in order", () => {
-		expect(formatListTotals([{label: "children", count: 5}, {label: "fields", count: 15}])).toBe(
-			"(5 children; 15 fields;)",
+		expect(formatListTotals([{label: "relations", count: 5}, {label: "fields", count: 15}])).toBe(
+			"5 relations; 15 fields;",
 		);
 	});
 
-	it("formats an empty list of entries", () => {
-		expect(formatListTotals([])).toBe("()");
+	it("formats an empty list of entries as an empty string", () => {
+		expect(formatListTotals([])).toBe("");
+	});
+});
+
+describe("formatFieldValues", () => {
+	it("formats a single pair", () => {
+		expect(formatFieldValues([{label: "points", value: 5}])).toBe("points: 5;");
+	});
+
+	it("formats a missing value as empty, keeping the label", () => {
+		expect(formatFieldValues([{label: "priority", value: undefined}, {label: "owner", value: null}])).toBe(
+			"priority: ; owner: ;",
+		);
+	});
+
+	it("formats several pairs in order, including empty ones", () => {
+		expect(formatFieldValues([{label: "priority", value: undefined}, {label: "points", value: 5}])).toBe(
+			"priority: ; points: 5;",
+		);
+	});
+
+	it("keeps falsy but defined values (false, 0)", () => {
+		expect(formatFieldValues([{label: "done", value: false}, {label: "points", value: 0}])).toBe(
+			"done: false; points: 0;",
+		);
+	});
+
+	it("formats an empty list of entries as an empty string", () => {
+		expect(formatFieldValues([])).toBe("");
 	});
 });
 
