@@ -109,7 +109,7 @@ async function resolveSingleUser(userRepository: UserRepository, idOrName: strin
     return matches[0];
 }
 
-export const createUserCommand = new Command()
+const createUserCommand = new Command()
     .name("add")
     .description("Creates a user")
     .action(async () => {
@@ -148,7 +148,7 @@ export const createUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" saved`));
     });
 
-export const listUserCommand = new Command()
+const listUserCommand = new Command()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists users")
@@ -164,7 +164,7 @@ export const listUserCommand = new Command()
         await renderUsers(data, options);
     });
 
-export const showUserCommand = new Command()
+const showUserCommand = new Command()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows a user's details")
@@ -184,7 +184,7 @@ export const showUserCommand = new Command()
         await renderUsers([user], options);
     });
 
-export const removeUserCommand = new Command()
+const removeUserCommand = new Command()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes a user")

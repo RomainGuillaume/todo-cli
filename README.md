@@ -48,7 +48,6 @@ node dist/index.js
 | Base de données | SQLite (better-sqlite3) + knex.js |
 | Validation | zod |
 | Logging | pino |
-| Variables d'env | dotenv |
 | Build | tsc (TypeScript) |
 | Dev | tsx |
 | Tests | Vitest |
@@ -57,12 +56,13 @@ node dist/index.js
 
 ```
 src/
-├── core/                 → Cœur métier (entités, ports, erreurs, messages)
-├── application/          → Cas d'usage (use cases)
-├── infrastructure/       → Adaptateurs techniques (SQLite, logger, config)
-├── interfaces/cli/       → Commandes CLI (commander + inquirer)
-├── config/               → Configuration agrégée et typée (zod)
-└── utils/                → Utilitaires (sanitizer, mapper, typing)
+├── core/                         → Cœur métier (entités, ports, erreurs)
+├── application/                  → Cas d'usage (use cases)
+├── infrastructure/               → Adaptateurs techniques
+│   ├── databases/sqlite|postgres/→ Clients, migrations, repositories, adaptateurs
+│   └── adapters/logger|config/   → Logger (pino) et configuration agrégée et typée (zod)
+├── interfaces/cli/               → Commandes CLI (commander + inquirer)
+└── utils/                        → Utilitaires (sanitizer, mapper, typing)
 ```
 
 ## Migration depuis Deno
@@ -86,4 +86,4 @@ npm test
 
 ## Dossiers à ignorer
 
-Le dossier `old/` contient du code legacy et doit être ignoré. Le dossier `exemples/` contient une base de données SQLite de référence et une ébauche de rendu Markdown (`TestExemple.md`).
+Le dossier `exemples/` contient une base de données SQLite de référence et une ébauche de rendu Markdown (`TestExemple.md`), à titre d'inspiration uniquement.

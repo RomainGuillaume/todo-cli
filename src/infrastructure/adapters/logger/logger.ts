@@ -3,8 +3,6 @@ import {LogLevel} from "./log-level.enum";
 import type {LoggerOptions} from "pino";
 import type {ILoggerPort} from "../../../core/ports/logger/logger-port.interface.js";
 
-export type LoggerFnCallable<T> = (msg: T | (() => T), ...args: unknown[]) => T | undefined;
-
 type PinoLogLevel = "debug" | "info" | "warn" | "error" | "fatal" | "trace";
 
 const LEVEL_MAP: Record<LogLevel, PinoLogLevel> = {

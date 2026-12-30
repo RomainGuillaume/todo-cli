@@ -13,7 +13,7 @@ import type {UpdateStatus} from "../../../../core/entities/status/update/update-
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {InvalidScopeException} from "../../../../core/errors/validation/invalid-scope.exception.js";
 import {statusTableName} from "../models/status/status.model.js";
 import type {StatusModel} from "../models/status/status.model.js";
@@ -249,14 +249,14 @@ describe("StatusRepository", () => {
             expect(result).toEqual(expectedStatus);
         });
 
-        it("throws DeletationFailureException when no row is deleted", async () => {
+        it("throws DeletionFailureException when no row is deleted", async () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
             const repository = new StatusRepository(logger, db);
 
-            await expect(repository.delete(1)).rejects.toThrow(DeletationFailureException);
+            await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
 
         it("throws NotFoundException when the status does not exist", async () => {

@@ -200,7 +200,7 @@ async function hasLinkedTickets(_projectId: Id): Promise<boolean> {
     return false;
 }
 
-export const createProjectCommand = new Command()
+const createProjectCommand = new Command()
     .name("add")
     .description("Creates a project")
     .action(async () => {
@@ -239,7 +239,7 @@ export const createProjectCommand = new Command()
         console.log(chalk.cyan(`✔ - Project "${project.name}" (${project.slug}) saved`));
     });
 
-export const listProjectCommand = new Command()
+const listProjectCommand = new Command()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists projects")
@@ -255,7 +255,7 @@ export const listProjectCommand = new Command()
         await renderRows(data.map(toDisplayRow), PROJECT_COLUMNS, options);
     });
 
-export const showProjectCommand = new Command()
+const showProjectCommand = new Command()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows a project's details, including its authorized users")
@@ -287,7 +287,7 @@ export const showProjectCommand = new Command()
         await renderRows(rows, PROJECT_DETAIL_COLUMNS, options);
     });
 
-export const removeProjectCommand = new Command()
+const removeProjectCommand = new Command()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes a project")
@@ -318,7 +318,7 @@ export const removeProjectCommand = new Command()
         console.log(chalk.cyan(`✔ - Project "${project.slug}" removed`));
     });
 
-export const addProjectUserCommand = new Command()
+const addProjectUserCommand = new Command()
     .name("add")
     .description("Authorizes a user to work on a project")
     .argument("<project>", "Slug of the project")
@@ -347,7 +347,7 @@ export const addProjectUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" authorized on project "${project.slug}"`));
     });
 
-export const removeProjectUserCommand = new Command()
+const removeProjectUserCommand = new Command()
     .name("rm")
     .description("Revokes a user's authorization on a project")
     .argument("<project>", "Slug of the project")
@@ -376,7 +376,7 @@ export const removeProjectUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" revoked from project "${project.slug}"`));
     });
 
-export const projectUserCommand = new Command()
+const projectUserCommand = new Command()
     .name("user")
     .description("Manages the users authorized to work on a project")
     .addCommand(addProjectUserCommand)

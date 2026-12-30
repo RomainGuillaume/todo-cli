@@ -9,7 +9,7 @@ import type {UpdateOrganization} from "../../../../core/entities/organization/up
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {organizationTableName} from "../models/organization/organization.model.js";
 import type {OrganizationModel} from "../models/organization/organization.model.js";
 import {DbSqliteClient} from "../db-sqlite-client.js";
@@ -264,14 +264,14 @@ describe("OrganizationRepository", () => {
             );
         });
 
-        it("throws DeletationFailureException when no row is deleted", async () => {
+        it("throws DeletionFailureException when no row is deleted", async () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
             const repository = new OrganizationRepository(logger, db);
 
-            await expect(repository.delete(1)).rejects.toThrow(DeletationFailureException);
+            await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
 
         it("throws NotFoundException when the organization does not exist", async () => {

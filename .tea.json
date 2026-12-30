@@ -1,0 +1,11 @@
+{
+  "database": {
+    "client": "sqlite",
+    "connection": {
+      "filename": ".tea/tea.db"
+    },
+    "migrations": {}
+  },
+  "currentUserId": 1,
+  "ticketTypeTemplate": "light"
+}

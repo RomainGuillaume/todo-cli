@@ -224,7 +224,7 @@ async function hasLinkedTickets(_ticketTypeId: Id): Promise<boolean> {
     return false;
 }
 
-export const createTicketTypeCommand = new Command()
+const createTicketTypeCommand = new Command()
     .name("add")
     .description("Crée un type de ticket avec ses champs")
     .action(async () => {
@@ -299,7 +299,7 @@ export const createTicketTypeCommand = new Command()
         console.log(chalk.cyan(`✔ - Ticket type "${name}" (${parent.slug}) saved`));
     });
 
-export const listTicketTypeCommand = new Command()
+const listTicketTypeCommand = new Command()
     .name("ls")
     .aliases(["all", "list"])
     .description("Liste les types de tickets")
@@ -324,7 +324,7 @@ export const listTicketTypeCommand = new Command()
         await renderRows(types.map(type => toDisplayRow(type, fieldCountByTicketTypeId)), TICKET_TYPE_COLUMNS, options);
     });
 
-export const showTicketTypeCommand = new Command()
+const showTicketTypeCommand = new Command()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Affiche le détail d'un type de ticket")
@@ -364,7 +364,7 @@ export const showTicketTypeCommand = new Command()
         await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
     });
 
-export const removeTicketTypeCommand = new Command()
+const removeTicketTypeCommand = new Command()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Supprime un type de ticket")

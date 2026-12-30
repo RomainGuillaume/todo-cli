@@ -75,5 +75,3 @@ export const configSchema = z.object({
     currentUserId: z.coerce.number().int().positive().optional(),
     ticketTypeTemplate: optionalNonEmptyString,
 });
-
-export type ConfigSchema = z.infer<typeof configSchema>;

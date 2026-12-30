@@ -7,7 +7,7 @@ import type {TicketTypeRepositoryPort} from "../../../../core/ports/repositories
 import type {UpdateTicketType} from "../../../../core/entities/ticket-type/update/update-ticket-type.entity.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import {assertExactlyOneScope} from "../../../../core/validators/exactly-one-scope.validator.js";
@@ -17,7 +17,7 @@ import {
     createTicketTypeToPersistent,
     persistentToTicketType,
     updateTicketTypeToPersistent,
-} from "../adaptators/ticket-type/ticket-type.adaptator.js";
+} from "../adapters/ticket-type/ticket-type.adapter.js";
 
 /**
  * Repository for ticket types backed by SQLite.
@@ -231,7 +231,7 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
      * @param id - Identifier of the ticket type to delete.
      * @returns The deleted ticket type.
      * @throws {NotFoundException} When no ticket type matches the given id.
-     * @throws {DeletationFailureException} When the deletion did not remove a row.
+     * @throws {DeletionFailureException} When the deletion did not remove a row.
      */
     public async delete(id: Id): Promise<TicketType> {
         this.logger.debug(`Deleting ${ticketTypeTableName}`, {table: ticketTypeTableName, id});
@@ -247,14 +247,14 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
                     deleted
                 });
 
-                throw new DeletationFailureException(ticketTypeTableName, id);
+                throw new DeletionFailureException(ticketTypeTableName, id);
             }
 
             this.logger.debug(`${ticketTypeTableName} deleted`, {table: ticketTypeTableName, id});
 
             return ticketTypeToDeleted;
         } catch (e: unknown) {
-            if (e instanceof NotFoundException || e instanceof DeletationFailureException) {
+            if (e instanceof NotFoundException || e instanceof DeletionFailureException) {
                 throw e;
             }
 

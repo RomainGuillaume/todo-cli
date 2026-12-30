@@ -65,7 +65,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
     console.log(content);
 }
 
-export const createOrganizationCommand = new Command()
+const createOrganizationCommand = new Command()
     .name("add")
     .description("Creates an organization")
     .action(async () => {
@@ -83,7 +83,7 @@ export const createOrganizationCommand = new Command()
         console.log(chalk.cyan(`✔ - Organization "${organization.name}" (${organization.slug}) saved`));
     });
 
-export const listOrganizationCommand = new Command()
+const listOrganizationCommand = new Command()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists organizations")
@@ -99,7 +99,7 @@ export const listOrganizationCommand = new Command()
         await renderOrganizations(data, options);
     });
 
-export const showOrganizationCommand = new Command()
+const showOrganizationCommand = new Command()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows an organization's details")
@@ -122,7 +122,7 @@ export const showOrganizationCommand = new Command()
         await renderOrganizations([organization], options);
     });
 
-export const removeOrganizationCommand = new Command()
+const removeOrganizationCommand = new Command()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes an organization")

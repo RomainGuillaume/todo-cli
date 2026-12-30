@@ -14,7 +14,7 @@ import type {UpdateTicketType} from "../../../../core/entities/ticket-type/updat
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
-import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
+import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {InvalidScopeException} from "../../../../core/errors/validation/invalid-scope.exception.js";
 import {ticketTypeTableName} from "../models/ticket-type/ticket-type.model.js";
 import type {TicketTypeModel} from "../models/ticket-type/ticket-type.model.js";
@@ -306,14 +306,14 @@ describe("TicketTypeRepository", () => {
             );
         });
 
-        it("throws DeletationFailureException when no row is deleted", async () => {
+        it("throws DeletionFailureException when no row is deleted", async () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
             const repository = new TicketTypeRepository(logger, db);
 
-            await expect(repository.delete(1)).rejects.toThrow(DeletationFailureException);
+            await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
 
         it("throws NotFoundException when the type does not exist", async () => {
