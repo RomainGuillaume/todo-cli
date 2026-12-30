@@ -7,5 +7,7 @@ export type UpdateTicket = {
 	title?: string;
 	content?: string;
 	fields?: TicketFieldValues;
+	/** Set by the use-case (ADR-0008), never computed by the repository. Unchanged when omitted. */
+	broken?: boolean;
 	relations?: CreateTicketRelation[];
 };

@@ -13,5 +13,7 @@ export type CreateTicket = {
 	title: string;
 	content?: string;
 	fields?: TicketFieldValues;
+	/** Set by the use-case (ADR-0008), never computed by the repository. Defaults to false. */
+	broken?: boolean;
 	relations?: CreateTicketRelation[];
 };

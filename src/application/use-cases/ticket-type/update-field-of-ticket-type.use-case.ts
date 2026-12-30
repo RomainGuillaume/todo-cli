@@ -4,7 +4,7 @@ import type { UpdateTicketFieldInput } from "../../../core/entities/ticket-field
 import type { TicketFieldRepositoryPort } from "../../../core/ports/repositories/ticket-field.repository.port.js";
 import type { TicketRepositoryPort } from "../../../core/ports/repositories/ticket.repository.port.js";
 import { NotFoundException } from "../../../core/errors/resource/not-found.exception.js";
-import { MissingDefaultValueException } from "../../../core/errors/validation/missing-default-value.exception.js";
+import { computeBroken } from "../../../core/entities/ticket/ticket-broken.js";
 
 /**
  * Updates the declaration of a field of an existing ticket type (Phase 46,
@@ -15,11 +15,12 @@ import { MissingDefaultValueException } from "../../../core/errors/validation/mi
  * - changing the label, the type or the default value never touches the
  *   values already entered (no automatic conversion on a type change);
  * - making a field required (it was not) gives the tickets that have no
- *   value for it the field's default value, so they stay valid — the same
- *   principle as `AddFieldToTicketTypeUseCase`.
- *
- * A field that would end up required without a default value is rejected
- * (guard kept as is until the "broken" indicator of ADR-0008 exists).
+ *   value for it the field's default value — the same principle as
+ *   `AddFieldToTicketTypeUseCase`;
+ * - whenever the `required` flag changes, `broken` is recomputed for every
+ *   ticket of the type (ADR-0008, Phase 47): a required field without a
+ *   default value is accepted and leaves the tickets lacking it broken,
+ *   while making a field optional can repair them.
  */
 export class UpdateFieldOfTicketTypeUseCase {
 	public constructor(
@@ -40,10 +41,6 @@ export class UpdateFieldOfTicketTypeUseCase {
 		const defaultValue = "defaultValue" in patch ? patch.defaultValue : field.content?._value;
 		const hasDefaultValue = defaultValue !== undefined && defaultValue !== null;
 
-		if (required && !hasDefaultValue) {
-			throw new MissingDefaultValueException(label);
-		}
-
 		const updated = await this.ticketFieldRepository.update(fieldId, {
 			name: field.name,
 			label,
@@ -53,10 +50,12 @@ export class UpdateFieldOfTicketTypeUseCase {
 			ticketTypeId: field.ticketTypeId,
 		});
 
-		if (!required || field.required || !hasDefaultValue) {
+		if (required === field.required) {
 			return updated;
 		}
 
+		const {data: declaredFields} = await this.ticketFieldRepository.find();
+		const typeFields = declaredFields.filter((candidate) => candidate.ticketTypeId === field.ticketTypeId);
 		const {data: tickets} = await this.ticketRepository.find();
 
 		for (const ticket of tickets) {
@@ -64,13 +63,20 @@ export class UpdateFieldOfTicketTypeUseCase {
 				continue;
 			}
 
-			const current = ticket.fields[field.name];
+			const fields = {...ticket.fields};
+			const current = fields[field.name];
 
-			if (current !== undefined && current !== null) {
+			if (required && hasDefaultValue && (current === undefined || current === null)) {
+				fields[field.name] = defaultValue;
+			}
+
+			const broken = computeBroken(typeFields, fields);
+
+			if (broken === ticket.broken && fields[field.name] === ticket.fields[field.name]) {
 				continue;
 			}
 
-			await this.ticketRepository.update(ticket.id, {fields: {...ticket.fields, [field.name]: defaultValue}});
+			await this.ticketRepository.update(ticket.id, {fields, broken});
 		}
 
 		return updated;

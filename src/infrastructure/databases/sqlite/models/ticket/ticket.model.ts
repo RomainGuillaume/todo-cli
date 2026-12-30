@@ -8,6 +8,7 @@ export type TicketModel = {
 	title: string | null;
 	content: string | null;
 	fields: string;
+	broken?: number | boolean;
 	created_by_user_id?: number | null;
 	updated_by_user_id?: number | null;
 	created_at?: Date | string;

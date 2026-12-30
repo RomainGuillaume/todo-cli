@@ -1,6 +1,6 @@
 # Phase 47 — Champs obligatoires a posteriori et indicateur `broken` (ADR-0008)
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-47.md`
 
@@ -65,14 +65,14 @@ chaque création/mise à jour d'un ticket et à chaque évolution des champs de 
 | 6 | Affichage `ls`/`cat` | `ticket.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] Ajouter un champ `required` sans valeur par défaut à un type existant ne bloque plus l'opération.
-- [ ] Les tickets de ce type dépourvus de valeur pour ce champ sont marqués `broken: true` après l'ajout.
-- [ ] Renseigner la valeur manquante (via `update`) repasse `broken` à `false` automatiquement.
-- [ ] Retirer un champ requis d'un type ne rend jamais un ticket cassé, et peut réparer un ticket déjà cassé à
+- [x] Ajouter un champ `required` sans valeur par défaut à un type existant ne bloque plus l'opération.
+- [x] Les tickets de ce type dépourvus de valeur pour ce champ sont marqués `broken: true` après l'ajout.
+- [x] Renseigner la valeur manquante (via `update`) repasse `broken` à `false` automatiquement.
+- [x] Retirer un champ requis d'un type ne rend jamais un ticket cassé, et peut réparer un ticket déjà cassé à
   cause de ce champ.
-- [ ] `tea ls --filter "broken=true"` filtre correctement.
-- [ ] `broken` est indépendant du statut (un ticket `done` peut être `broken: true`).
-- [ ] Tous les tests existants passent, migrations incluses pour les deux moteurs.
+- [x] `tea ls --filter "broken=true"` filtre correctement.
+- [x] `broken` est indépendant du statut (un ticket `done` peut être `broken: true`).
+- [x] Tous les tests existants passent, migrations incluses pour les deux moteurs.
 
 ## Vérification
     npm test

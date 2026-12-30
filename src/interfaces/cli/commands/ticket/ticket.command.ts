@@ -59,7 +59,7 @@ const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.BLACK]: "⬛",
 };
 
-const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt", "fields", "relations"];
+const TICKET_COLUMNS = ["type", "id", "status", "broken", "title", "createdAt", "fields", "relations"];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -145,6 +145,7 @@ function toDisplayRow(
         type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
         id: ticket.id,
         status: status ? `${status.icon} ${status.name}` : ticket.statusId,
+        broken: ticket.broken,
         title: ticket.title,
         createdAt: ticket.createdAt.toISOString().slice(0, 10),
         fields: formatTicketFields(ticket, declaredFields),
@@ -300,7 +301,7 @@ export const createTicketCommand = createCommand()
         const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const createTicket = new CreateTicketUseCase(ticketRepository);
+        const createTicket = new CreateTicketUseCase(ticketRepository, ticketFieldRepository);
 
         const resolved = await resolveInputOrPrintError(input_, createTicketInputSchema, "create");
 
@@ -583,6 +584,7 @@ export const showTicketCommand = createCommand()
             type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
             id: ticket.id,
             status: status ? `${status.icon} ${status.name}` : ticket.statusId,
+            broken: ticket.broken,
             title: ticket.title,
             content: ticket.content,
             fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId)),
@@ -607,7 +609,7 @@ export const updateTicketCommand = createCommand()
         const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
-        const updateTicket = new UpdateTicketUseCase(ticketRepository);
+        const updateTicket = new UpdateTicketUseCase(ticketRepository, ticketFieldRepository);
 
         const ticket = await ticketRepository.findOne(Number(id));
 
@@ -872,7 +874,7 @@ export const applyTicketCommand = createCommand()
         const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
-        const updateTicket = new UpdateTicketUseCase(ticketRepository);
+        const updateTicket = new UpdateTicketUseCase(ticketRepository, ticketFieldRepository);
 
         const patch: UpdateTicket = {};
         let ticketId: number;

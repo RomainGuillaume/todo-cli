@@ -17,7 +17,7 @@ const ticket: Ticket = {
 	createdAt: new Date(),
 	updatedAt: new Date(),
 	createdByUserId: null,
-	updatedByUserId: null,
+	updatedByUserId: null, broken: false,
 };
 
 const type: TicketType = {

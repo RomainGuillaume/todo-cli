@@ -12,6 +12,7 @@ export const createTicketToPersistent = (value: CreateTicket, actingUserId: Id |
 		title: value.title,
 		content: value.content ?? "",
 		fields: JSON.stringify(value.fields ?? {}),
+		broken: value.broken ?? false,
 		created_by_user_id: actingUserId,
 		updated_by_user_id: actingUserId,
 	};
@@ -27,6 +28,7 @@ export const updateTicketToPersistent = (
 		title: value.title ?? current.title,
 		content: value.content ?? current.content,
 		fields: JSON.stringify(value.fields ?? current.fields),
+		broken: value.broken ?? current.broken,
 		updated_at: new Date().toISOString(),
 		updated_by_user_id: actingUserId,
 	};
@@ -41,6 +43,7 @@ export const persistentToTicket = (value: TicketModel): Ticket => {
 		title: value.title ?? "",
 		content: value.content ?? "",
 		fields: JSON.parse(value.fields || "{}"),
+		broken: Boolean(value.broken),
 		createdAt: new Date(value.created_at!),
 		updatedAt: new Date(value.updated_at ?? value.created_at!),
 		createdByUserId: value.created_by_user_id ?? null,

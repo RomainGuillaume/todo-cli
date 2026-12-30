@@ -38,7 +38,6 @@ import {AddFieldToTicketTypeUseCase} from "../../../../application/use-cases/tic
 import {RemoveFieldFromTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/remove-field-from-ticket-type.use-case.js";
 import {UpdateFieldOfTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/update-field-of-ticket-type.use-case.js";
 import {updateTicketFieldInputSchema, type UpdateTicketFieldInput} from "../../../../core/entities/ticket-field/ticket-field.input-schema.js";
-import {MissingDefaultValueException} from "../../../../core/errors/validation/missing-default-value.exception.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 
 const TICKET_TYPE_COLUMNS = ["color", "slug", "name", "createdAt", "fields"];
@@ -602,27 +601,17 @@ const addTicketTypeFieldCommand = createCommand()
 
         const field = await promptNewField();
 
-        try {
-            const created = await db.getClient().transaction(async trx => {
-                const transactionDb = {getClient: () => trx};
-                const logger = new Logger("repository");
-                const useCase = new AddFieldToTicketTypeUseCase(
-                    new TicketFieldRepository(logger, transactionDb),
-                    new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
-                );
-                return await useCase.execute(type.id, field);
-            });
+        const created = await db.getClient().transaction(async trx => {
+            const transactionDb = {getClient: () => trx};
+            const logger = new Logger("repository");
+            const useCase = new AddFieldToTicketTypeUseCase(
+                new TicketFieldRepository(logger, transactionDb),
+                new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
+            );
+            return await useCase.execute(type.id, field);
+        });
 
-            console.log(chalk.cyan(`✔ - Field "${created.label}" added to type "${type.slug}"`));
-        } catch (e: unknown) {
-            if (e instanceof MissingDefaultValueException) {
-                console.error(chalk.red(`Error: ${e.message}`));
-                process.exitCode = 1;
-                return;
-            }
-
-            throw e;
-        }
+        console.log(chalk.cyan(`✔ - Field "${created.label}" added to type "${type.slug}"`));
     });
 
 const removeTicketTypeFieldCommand = createCommand()
@@ -799,27 +788,17 @@ const updateTicketTypeFieldCommand = createCommand()
             return;
         }
 
-        try {
-            const updated = await db.getClient().transaction(async trx => {
-                const transactionDb = {getClient: () => trx};
-                const logger = new Logger("repository");
-                const useCase = new UpdateFieldOfTicketTypeUseCase(
-                    new TicketFieldRepository(logger, transactionDb),
-                    new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
-                );
-                return await useCase.execute(field.id, patch);
-            });
+        const updated = await db.getClient().transaction(async trx => {
+            const transactionDb = {getClient: () => trx};
+            const logger = new Logger("repository");
+            const useCase = new UpdateFieldOfTicketTypeUseCase(
+                new TicketFieldRepository(logger, transactionDb),
+                new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
+            );
+            return await useCase.execute(field.id, patch);
+        });
 
-            console.log(chalk.cyan(`✔ - Field "${updated.label}" of type "${type.slug}" updated`));
-        } catch (e: unknown) {
-            if (e instanceof MissingDefaultValueException) {
-                console.error(chalk.red(`Error: ${e.message}`));
-                process.exitCode = 1;
-                return;
-            }
-
-            throw e;
-        }
+        console.log(chalk.cyan(`✔ - Field "${updated.label}" of type "${type.slug}" updated`));
     });
 
 const ticketTypeFieldCommand = createCommand()
@@ -1023,53 +1002,43 @@ const applyTicketTypeCommand = createCommand()
         const name = result.data.name ?? type.name;
         const color = result.data.color ?? type.color;
 
-        try {
-            await db.getClient().transaction(async trx => {
-                const transactionDb = {getClient: () => trx};
-                const logger = new Logger("repository");
-                const types = new TicketTypeRepository(logger, transactionDb, new CliActingUserAdapter());
-                const fields = new TicketFieldRepository(logger, transactionDb);
-                const tickets = new TicketRepository(logger, transactionDb, new CliActingUserAdapter());
+        await db.getClient().transaction(async trx => {
+            const transactionDb = {getClient: () => trx};
+            const logger = new Logger("repository");
+            const types = new TicketTypeRepository(logger, transactionDb, new CliActingUserAdapter());
+            const fields = new TicketFieldRepository(logger, transactionDb);
+            const tickets = new TicketRepository(logger, transactionDb, new CliActingUserAdapter());
 
-                await types.update(type.id, {name, color, organizationId: type.organizationId, projectId: type.projectId});
+            await types.update(type.id, {name, color, organizationId: type.organizationId, projectId: type.projectId});
 
-                if (result.data.fields === undefined) {
-                    return;
-                }
-
-                const {data: allFields} = await fields.find();
-                const currentFields = allFields.filter(field => field.ticketTypeId === type.id);
-                const fileFieldsByName = new Map(result.data.fields.map(field => [field.name, field]));
-                const currentFieldsByName = new Map(currentFields.map(field => [field.name, field]));
-
-                const toAdd = result.data.fields.filter(field => !currentFieldsByName.has(field.name));
-                const toRemove = currentFields.filter(field => !fileFieldsByName.has(field.name));
-
-                for (const field of toAdd) {
-                    const addFieldUseCase = new AddFieldToTicketTypeUseCase(fields, tickets);
-                    await addFieldUseCase.execute(type.id, {
-                        name: field.name,
-                        label: field.label,
-                        required: field.required,
-                        type: field.type,
-                        content: {_value: field.defaultValue ?? null},
-                    });
-                }
-
-                for (const field of toRemove) {
-                    const removeFieldUseCase = new RemoveFieldFromTicketTypeUseCase(fields, tickets);
-                    await removeFieldUseCase.execute(field.id);
-                }
-            });
-        } catch (e: unknown) {
-            if (e instanceof MissingDefaultValueException) {
-                console.error(chalk.red(`Error: ${e.message}`));
-                process.exitCode = 1;
+            if (result.data.fields === undefined) {
                 return;
             }
 
-            throw e;
-        }
+            const {data: allFields} = await fields.find();
+            const currentFields = allFields.filter(field => field.ticketTypeId === type.id);
+            const fileFieldsByName = new Map(result.data.fields.map(field => [field.name, field]));
+            const currentFieldsByName = new Map(currentFields.map(field => [field.name, field]));
+
+            const toAdd = result.data.fields.filter(field => !currentFieldsByName.has(field.name));
+            const toRemove = currentFields.filter(field => !fileFieldsByName.has(field.name));
+
+            for (const field of toAdd) {
+                const addFieldUseCase = new AddFieldToTicketTypeUseCase(fields, tickets);
+                await addFieldUseCase.execute(type.id, {
+                    name: field.name,
+                    label: field.label,
+                    required: field.required,
+                    type: field.type,
+                    content: {_value: field.defaultValue ?? null},
+                });
+            }
+
+            for (const field of toRemove) {
+                const removeFieldUseCase = new RemoveFieldFromTicketTypeUseCase(fields, tickets);
+                await removeFieldUseCase.execute(field.id);
+            }
+        });
 
         console.log(chalk.cyan(`✔ - Ticket type "${type.slug}" updated from ${filePath}`));
     });

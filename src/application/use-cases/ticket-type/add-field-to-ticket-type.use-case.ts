@@ -3,7 +3,7 @@ import type { CreateTicketField } from "../../../core/entities/ticket-field/crea
 import type { TicketField } from "../../../core/entities/ticket-field/ticket-field.entity.js";
 import type { TicketFieldRepositoryPort } from "../../../core/ports/repositories/ticket-field.repository.port.js";
 import type { TicketRepositoryPort } from "../../../core/ports/repositories/ticket.repository.port.js";
-import { MissingDefaultValueException } from "../../../core/errors/validation/missing-default-value.exception.js";
+import { computeBroken } from "../../../core/entities/ticket/ticket-broken.js";
 
 /**
  * Adds a field to an existing ticket type and retro-applies it to every
@@ -12,9 +12,9 @@ import { MissingDefaultValueException } from "../../../core/errors/validation/mi
  * provided (resolved once, here — e.g. "today" for a DATE field is stored
  * as a fixed value, never recomputed later).
  *
- * A required field without a default value is rejected up front: applying
- * it would otherwise leave every existing ticket without a value for a
- * field declared as mandatory.
+ * A required field without a default value is accepted (ADR-0008, Phase
+ * 47): the existing tickets of the type left without a value for it are
+ * flagged `broken`, which is recomputed for every ticket of the type.
  */
 export class AddFieldToTicketTypeUseCase {
 	public constructor(
@@ -26,12 +26,10 @@ export class AddFieldToTicketTypeUseCase {
 		const defaultValue = field.content?._value;
 		const hasDefaultValue = defaultValue !== undefined && defaultValue !== null;
 
-		if (field.required && !hasDefaultValue) {
-			throw new MissingDefaultValueException(field.label);
-		}
-
 		const created = await this.ticketFieldRepository.create({...field, ticketTypeId});
 
+		const {data: declaredFields} = await this.ticketFieldRepository.find();
+		const typeFields = declaredFields.filter((candidate) => candidate.ticketTypeId === ticketTypeId);
 		const {data: tickets} = await this.ticketRepository.find();
 
 		for (const ticket of tickets) {
@@ -45,7 +43,7 @@ export class AddFieldToTicketTypeUseCase {
 				fields[created.name] = defaultValue;
 			}
 
-			await this.ticketRepository.update(ticket.id, {fields});
+			await this.ticketRepository.update(ticket.id, {fields, broken: computeBroken(typeFields, fields)});
 		}
 
 		return created;
