@@ -1,6 +1,6 @@
 # Phase 49 — Relations d'un ticket rendues en Markdown sous forme tabulaire
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-49.md`
 
@@ -43,12 +43,12 @@ title/createdAt), au lieu d'une liste à puces ; l'aller-retour `apply` reste pr
 | 2 | `parseTicketMarkdown` : lecture de tableau multi-lignes par section | `ticket-markdown.ts` (+ `.test.ts`) | Tests unitaires |
 
 ## Critères d'acceptation
-- [ ] `tea cat <id> --md`/`tea export <id> --md` affichent chaque relation sous forme de tableau Markdown
+- [x] `tea cat <id> --md`/`tea export <id> --md` affichent chaque relation sous forme de tableau Markdown
   (mêmes colonnes qu'un `ticket ls`, sans `fields`/`relations`).
-- [ ] `tea export <id> --md` suivi de `tea apply <fichier>` sans modification est un no-op (aucune relation
+- [x] `tea export <id> --md` suivi de `tea apply <fichier>` sans modification est un no-op (aucune relation
   dupliquée, aller-retour préservé — même garantie qu'avant ce ticket).
-- [ ] Une relation sans ticket relié ne fait pas échouer le parsing.
-- [ ] Tous les tests existants passent (notamment `ticket-markdown.test.ts`).
+- [x] Une relation sans ticket relié ne fait pas échouer le parsing.
+- [x] Tous les tests existants passent (notamment `ticket-markdown.test.ts`).
 
 ## Vérification
     npm test

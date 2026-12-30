@@ -61,6 +61,9 @@ const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
 
 const TICKET_COLUMNS = ["type", "id", "status", "broken", "title", "createdAt", "fields", "relations"];
 
+/** Columns of the table listing the tickets related to a ticket in its Markdown rendering (Phase 49): those of `ls`, without `broken`/`fields`/`relations`. */
+const RELATED_TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt"];
+
 type ListOptions = {
     format?: OutputFormat;
     json?: boolean;
@@ -206,6 +209,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
  * @param fields - The ticket type's declared fields, used to resolve field labels.
  * @param relations - The ticket's relations, grouped by relation name.
  * @param audit - Creator/last modifier names (ADR-0007); when given, read-only `Created`/`Updated` rows are added.
+ * @param lookups - Types and statuses used to resolve the `type`/`status` columns of the related tickets tables (Phase 49); raw ids are displayed when absent.
  * @returns The Markdown document.
  */
 export function renderTicketMarkdown(
@@ -215,6 +219,7 @@ export function renderTicketMarkdown(
     fields: TicketField[],
     relations: {relationName: string; ticket: Ticket}[],
     audit?: AuditNames,
+    lookups: {types: TicketType[]; statuses: Status[]} = {types: [], statuses: []},
 ): string {
     const lines: string[] = [];
 
@@ -248,9 +253,15 @@ export function renderTicketMarkdown(
         lines.push(`##### ${relationName}`);
         lines.push("");
 
-        for (const relation of relations.filter(candidate => candidate.relationName === relationName)) {
-            lines.push(`- \`${relation.ticket.id}\` ${relation.ticket.title}`);
-        }
+        const rows = relations
+            .filter(candidate => candidate.relationName === relationName)
+            .map(relation => {
+                const row = toDisplayRow(relation.ticket, lookups.types, lookups.statuses, [], []);
+
+                return {...row, title: String(row.title).replaceAll("|", "\\|")};
+            });
+
+        lines.push(formatRows(rows, RELATED_TICKET_COLUMNS, {format: "md"}));
     }
 
     return lines.join("\n");
@@ -558,6 +569,8 @@ export const showTicketCommand = createCommand()
             ticketRepository.listRelations(ticket.id),
         ]);
 
+        const {data: allTypes} = await ticketTypeRepository.find();
+        const {data: allStatuses} = await statusRepository.find();
         const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), ticket);
 
         if (resolved.format === "markdown" || resolved.format === "md") {
@@ -568,6 +581,7 @@ export const showTicketCommand = createCommand()
                 fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
                 relations,
                 audit,
+                {types: allTypes, statuses: allStatuses},
             );
 
             if (options.output) {
@@ -820,6 +834,8 @@ export const exportTicketCommand = createCommand()
             ticketRepository.listRelations(ticket.id),
         ]);
 
+        const {data: allTypes} = await ticketTypeRepository.find();
+        const {data: allStatuses} = await statusRepository.find();
         const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), ticket);
 
         const content = format === "json"
@@ -842,6 +858,7 @@ export const exportTicketCommand = createCommand()
                 fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
                 relations,
                 audit,
+                {types: allTypes, statuses: allStatuses},
             );
 
         if (options.output) {

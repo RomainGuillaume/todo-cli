@@ -89,9 +89,52 @@ describe("parseTicketMarkdown", () => {
 		expect(() => parseTicketMarkdown(markdown)).toThrow(/Content/);
 	});
 
-	it("rejects an invalid relation bullet line", () => {
-		const markdown = "| **ID** | `1` |\n\n##### Content\n\nhi\n\n##### blocks\n\n- not-a-relation-line";
+	it("renders each relation as a table of related tickets with the ls columns (Phase 49)", () => {
+		const markdown = renderTicketMarkdown(ticket, type, status, [], [
+			{relationName: "blocks", ticket: {...ticket, id: 7, title: "A | B"}},
+			{relationName: "blocks", ticket: {...ticket, id: 8, title: "Second"}},
+		], undefined, {types: [type], statuses: [status]});
 
-		expect(() => parseTicketMarkdown(markdown)).toThrow(/Invalid relation line/);
+		expect(markdown).toContain("##### blocks\n\n| type | id | status | title | createdAt |\n| --- | --- | --- | --- | --- |\n| 🟥 bug | 7 | 📋 backlog | A \\| B |");
+		expect(markdown).toContain("| 🟥 bug | 8 | 📋 backlog | Second |");
+		expect(markdown).not.toContain("- `7`");
+	});
+
+	it("round-trips several named relations, each with several tickets", () => {
+		const markdown = renderTicketMarkdown(ticket, type, status, [], [
+			{relationName: "blocks", ticket: {...ticket, id: 7, title: "A | B"}},
+			{relationName: "relates to", ticket: {...ticket, id: 9, title: "Nine"}},
+			{relationName: "blocks", ticket: {...ticket, id: 8, title: "Second"}},
+		], undefined, {types: [type], statuses: [status]});
+
+		expect(parseTicketMarkdown(markdown).relations).toEqual([
+			{relationName: "blocks", childTicketId: 7},
+			{relationName: "blocks", childTicketId: 8},
+			{relationName: "relates to", childTicketId: 9},
+		]);
+	});
+
+	it("falls back to raw ids when no type/status lookup is given", () => {
+		const markdown = renderTicketMarkdown(ticket, type, status, [], [{relationName: "blocks", ticket: {...ticket, id: 7}}]);
+
+		expect(markdown).toContain("| 1 | 7 | 1 | Fix the bug |");
+		expect(parseTicketMarkdown(markdown).relations).toEqual([{relationName: "blocks", childTicketId: 7}]);
+	});
+
+	it("accepts a relation section that is empty or has a table without data rows", () => {
+		const head = "| **ID** | `1` |\n\n##### Content\n\nhi\n\n##### blocks\n";
+
+		expect(parseTicketMarkdown(head).relations).toEqual([]);
+		expect(parseTicketMarkdown(`${head}\n| type | id | status | title | createdAt |\n| --- | --- | --- | --- | --- |`).relations).toEqual([]);
+	});
+
+	it("rejects an invalid relation table", () => {
+		const head = "| **ID** | `1` |\n\n##### Content\n\nhi\n\n##### blocks\n\n";
+		const table = "| type | id | title |\n| --- | --- | --- |\n";
+
+		expect(() => parseTicketMarkdown(`${head}- \`7\` old bullet`)).toThrow(/Invalid relation table/);
+		expect(() => parseTicketMarkdown(`${head}| type | title |\n| --- | --- |`)).toThrow(/no "id" column/);
+		expect(() => parseTicketMarkdown(`${head}| type | id |\nnot a separator`)).toThrow(/separator/);
+		expect(() => parseTicketMarkdown(`${head}${table}| bug | abc | x |`)).toThrow(/Invalid relation row/);
 	});
 });

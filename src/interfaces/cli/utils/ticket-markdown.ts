@@ -29,7 +29,62 @@ export type ParsedTicketMarkdown = {
 const LABEL_ROW = /^\|\s*\*\*(.+?)\*\*\s*\|\s*(.*?)\s*\|$/;
 const SEPARATOR_ROW = /^\|\s*-+\s*\|\s*-+\s*\|$/;
 const HEADING = /^#####\s+(.+)$/;
-const RELATION_BULLET = /^-\s*`(\d+)`/;
+const TABLE_ROW = /^\|.*\|$/;
+const TABLE_SEPARATOR_CELL = /^:?-+:?$/;
+
+/**
+ * Splits a Markdown table row into its trimmed cells, ignoring the outer
+ * pipes and honoring `\|` escapes.
+ * @param line - A trimmed `| a | b |` row.
+ * @returns The cells of the row.
+ */
+function splitTableRow(line: string): string[] {
+	return line
+		.slice(1, -1)
+		.split(/(?<!\\)\|/)
+		.map(cell => cell.trim());
+}
+
+/**
+ * Reads the table of tickets related under one relation name (Phase 49): a
+ * header, a separator, then any number of data rows (possibly none). Only
+ * the `id` column is read, the others (type, status, title, createdAt) are
+ * derived from the related ticket and ignored.
+ * @param sectionName - The relation name, used in error messages.
+ * @param lines - The non-empty trimmed lines of the section.
+ * @returns The ids of the related tickets, in row order.
+ */
+function parseRelationTable(sectionName: string, lines: string[]): number[] {
+	if (lines.length === 0) {
+		return [];
+	}
+
+	const [header, separator, ...rows] = lines;
+
+	if (!TABLE_ROW.test(header)) {
+		throw new TicketMarkdownError(`Invalid relation table in section "${sectionName}", expected a header row, got: "${header}"`);
+	}
+
+	const idColumn = splitTableRow(header).indexOf("id");
+
+	if (idColumn === -1) {
+		throw new TicketMarkdownError(`Invalid relation table in section "${sectionName}": no "id" column in "${header}"`);
+	}
+
+	if (separator === undefined || !TABLE_ROW.test(separator) || !splitTableRow(separator).every(cell => TABLE_SEPARATOR_CELL.test(cell))) {
+		throw new TicketMarkdownError(`Invalid relation table in section "${sectionName}", expected a separator row, got: "${separator ?? ""}"`);
+	}
+
+	return rows.map(row => {
+		const idCell = TABLE_ROW.test(row) ? splitTableRow(row)[idColumn] : undefined;
+
+		if (idCell === undefined || !/^`?\d+`?$/.test(idCell)) {
+			throw new TicketMarkdownError(`Invalid relation row in section "${sectionName}": "${row}"`);
+		}
+
+		return Number(idCell.replaceAll("`", ""));
+	});
+}
 
 /**
  * Strips the leading emoji/color token of a "icon name" or "color name"
@@ -45,7 +100,7 @@ function stripLeadingToken(value: string): string {
  * Parses a `ticket` Markdown document — the exact inverse of
  * `renderTicketMarkdown` (ADR-0006 point 4): a key/value table (`Type`,
  * `ID`, `Status`, `Title`, then any custom field), a `Content` section, and
- * one section per child relation. Any deviation from that structure is
+ * one section per relation holding a table of the related tickets (Phase 49). Any deviation from that structure is
  * rejected with a detailed error rather than interpreted loosely.
  * @param raw - The raw Markdown content.
  * @returns The parsed ticket, with field labels and the status text left
@@ -142,14 +197,8 @@ export function parseTicketMarkdown(raw: string): ParsedTicketMarkdown {
 			continue;
 		}
 
-		for (const bulletLine of section.lines) {
-			const bulletMatch = RELATION_BULLET.exec(bulletLine);
-
-			if (!bulletMatch) {
-				throw new TicketMarkdownError(`Invalid relation line in section "${section.name}": "${bulletLine}"`);
-			}
-
-			relations.push({relationName: section.name, childTicketId: Number(bulletMatch[1])});
+		for (const childTicketId of parseRelationTable(section.name, section.lines)) {
+			relations.push({relationName: section.name, childTicketId});
 		}
 	}
 
