@@ -1,3 +1,6 @@
+import {existsSync} from "node:fs";
+import {readFile} from "node:fs/promises";
+import {extname, resolve as resolvePath} from "node:path";
 import {Command} from "commander";
 import {select, input, confirm} from "@inquirer/prompts";
 import chalk from "chalk";
@@ -12,6 +15,7 @@ import {OrganizationRepository} from "../../../../infrastructure/databases/sqlit
 import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
 import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
 import type {CreateTicketField} from "../../../../core/entities/ticket-field/create/create-ticket-field.entity.js";
+import type {TicketField} from "../../../../core/entities/ticket-field/ticket-field.entity.js";
 import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
 import {promptForScope} from "../../utils/scope-prompt.js";
 import type {Id} from "../../../../core/data/id.type.js";
@@ -22,10 +26,14 @@ import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type Out
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
-import {updateTicketTypeInputSchema} from "../../../../core/entities/ticket-type/ticket-type.input-schema.js";
+import {
+    updateTicketTypeInputSchema,
+    applyTicketTypeInputSchema,
+} from "../../../../core/entities/ticket-type/ticket-type.input-schema.js";
 import {AddFieldToTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/add-field-to-ticket-type.use-case.js";
 import {RemoveFieldFromTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/remove-field-from-ticket-type.use-case.js";
 import {MissingDefaultValueException} from "../../../../core/errors/validation/missing-default-value.exception.js";
+import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 
 const TICKET_TYPE_COLUMNS = ["color", "slug", "name", "createdAt", "fields"];
 const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope"];
@@ -627,6 +635,243 @@ const ticketTypeFieldCommand = new Command()
     .addCommand(addTicketTypeFieldCommand)
     .addCommand(removeTicketTypeFieldCommand);
 
+const TICKET_TYPE_INPUT_COLUMNS = Object.keys(updateTicketTypeInputSchema.shape);
+
+/**
+ * Projects a ticket type entity into the row shape of
+ * `updateTicketTypeInputSchema`, for `export`/`apply` round-trips
+ * (ADR-0006 point 4): distinct from {@link toDetailRow}, which is tailored
+ * for display, not re-ingestion. Does not include `fields` — the generic
+ * Markdown "single-row table" contract has no room for a list; the full
+ * field definitions are added separately, only for JSON export.
+ * @param type - The ticket type to project.
+ * @param organizations - The known organizations, used to resolve `organizationSlug`.
+ * @param projects - The known projects, used to resolve `projectSlug`.
+ * @returns The displayable row, keyed by the input schema's fields.
+ */
+function toInputRow(type: TicketType, organizations: Organization[], projects: Project[]): Record<string, unknown> {
+    const organization = type.organizationId !== null
+        ? organizations.find(candidate => candidate.id === type.organizationId)
+        : undefined;
+    const project = type.projectId !== null
+        ? projects.find(candidate => candidate.id === type.projectId)
+        : undefined;
+
+    return {
+        slug: type.slug,
+        name: type.name,
+        color: type.color,
+        organizationSlug: organization?.slug,
+        projectSlug: project?.slug,
+    };
+}
+
+/**
+ * Projects a ticket field into the shape of `ticketTypeFieldExportSchema`,
+ * ready for a ticket type's JSON export and a later `apply` diff by `name`.
+ * @param field - The ticket field to project.
+ * @returns The exportable field definition.
+ */
+function toFieldExportRow(field: TicketField): Record<string, unknown> {
+    return {
+        name: field.name,
+        label: field.label,
+        type: field.type,
+        required: field.required,
+        defaultValue: field.content?._value ?? null,
+    };
+}
+
+const exportTicketTypeCommand = new Command()
+    .name("export")
+    .description("Exports a ticket type to JSON or Markdown, to the standard output or a file")
+    .argument("<slug>", "Slug of the ticket type")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .option("--format <format>", "Output format: json or md (default: md)")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (slug: string, options: Omit<ListOptions, "filter"> & ScopeDisambiguationOptions) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (resolved.format !== undefined && resolved.format !== "json" && resolved.format !== "md" && resolved.format !== "markdown") {
+            console.error(chalk.red(`Error: export only supports "json" or "md" formats, got "${resolved.format}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const format = resolved.format === "json" ? "json" : "md";
+
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const type = await resolveSingleTicketType(ticketTypeRepository, organizationRepository, projectRepository, slug, options);
+
+        if (!type) {
+            return;
+        }
+
+        const {data: organizations} = await organizationRepository.find();
+        const {data: projects} = await projectRepository.find();
+        const row = toInputRow(type, organizations, projects);
+
+        let content: string;
+
+        if (format === "json") {
+            const {data: allFields} = await ticketFieldRepository.find();
+            const fields = allFields.filter(field => field.ticketTypeId === type.id).map(toFieldExportRow);
+            content = JSON.stringify({...row, fields}, null, 2);
+        } else {
+            content = formatRows([row], TICKET_TYPE_INPUT_COLUMNS, {format: "md"});
+        }
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(format === "json" ? content : renderForDisplay(content, "md"));
+    });
+
+const applyTicketTypeCommand = new Command()
+    .name("apply")
+    .description("Applies a JSON or Markdown file to an existing ticket type (never creates one)")
+    .argument("<file>", "Path to a JSON or Markdown file")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .action(async (file: string, options: ScopeDisambiguationOptions) => {
+        const filePath = resolvePath(file);
+
+        if (!existsSync(filePath)) {
+            console.error(chalk.red(`Error: no file found at "${filePath}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const extension = extname(filePath).toLowerCase();
+        const raw = await readFile(filePath, "utf-8");
+
+        let parsed: unknown;
+
+        if (extension === ".json") {
+            try {
+                parsed = JSON.parse(raw);
+            } catch (error) {
+                console.error(chalk.red(`Error: file "${filePath}" is not valid JSON: ${error instanceof Error ? error.message : String(error)}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else if (extension === ".md" || extension === ".markdown") {
+            try {
+                parsed = markdownTableToObject(raw, updateTicketTypeInputSchema);
+            } catch (error) {
+                const message = error instanceof MarkdownTableError || error instanceof Error ? error.message : String(error);
+                console.error(chalk.red(`Error: file "${filePath}" is not a valid Markdown table: ${message}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else {
+            console.error(chalk.red(`Error: file "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const result = applyTicketTypeInputSchema.safeParse(parsed);
+
+        if (!result.success) {
+            console.error(chalk.red(`Error: invalid file "${filePath}": ${result.error.issues.map(issue => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (result.data.slug === undefined) {
+            console.error(chalk.red(`Error: file "${filePath}" must include a "slug" field to target a ticket type`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const disambiguation = {
+            organization: result.data.organizationSlug ?? options.organization,
+            project: result.data.projectSlug ?? options.project,
+        };
+
+        const type = await resolveSingleTicketType(ticketTypeRepository, organizationRepository, projectRepository, result.data.slug, disambiguation);
+
+        if (!type) {
+            return;
+        }
+
+        const name = result.data.name ?? type.name;
+        const color = result.data.color ?? type.color;
+
+        try {
+            await db.getClient().transaction(async trx => {
+                const transactionDb = {getClient: () => trx};
+                const logger = new Logger("repository");
+                const types = new TicketTypeRepository(logger, transactionDb);
+                const fields = new TicketFieldRepository(logger, transactionDb);
+                const tickets = new TicketRepository(logger, transactionDb);
+
+                await types.update(type.id, {name, color, organizationId: type.organizationId, projectId: type.projectId});
+
+                if (result.data.fields === undefined) {
+                    return;
+                }
+
+                const {data: allFields} = await fields.find();
+                const currentFields = allFields.filter(field => field.ticketTypeId === type.id);
+                const fileFieldsByName = new Map(result.data.fields.map(field => [field.name, field]));
+                const currentFieldsByName = new Map(currentFields.map(field => [field.name, field]));
+
+                const toAdd = result.data.fields.filter(field => !currentFieldsByName.has(field.name));
+                const toRemove = currentFields.filter(field => !fileFieldsByName.has(field.name));
+
+                for (const field of toAdd) {
+                    const addFieldUseCase = new AddFieldToTicketTypeUseCase(fields, tickets);
+                    await addFieldUseCase.execute(type.id, {
+                        name: field.name,
+                        label: field.label,
+                        required: field.required,
+                        type: field.type,
+                        content: {_value: field.defaultValue ?? null},
+                    });
+                }
+
+                for (const field of toRemove) {
+                    const removeFieldUseCase = new RemoveFieldFromTicketTypeUseCase(fields, tickets);
+                    await removeFieldUseCase.execute(field.id);
+                }
+            });
+        } catch (e: unknown) {
+            if (e instanceof MissingDefaultValueException) {
+                console.error(chalk.red(`Error: ${e.message}`));
+                process.exitCode = 1;
+                return;
+            }
+
+            throw e;
+        }
+
+        console.log(chalk.cyan(`✔ - Ticket type "${type.slug}" updated from ${filePath}`));
+    });
+
 export const ticketTypeCommand = new Command()
     .name("type")
     .description("Gère les types de tickets")
@@ -645,4 +890,6 @@ export const ticketTypeCommand = new Command()
     .addCommand(showTicketTypeCommand)
     .addCommand(removeTicketTypeCommand)
     .addCommand(updateTicketTypeCommand)
-    .addCommand(ticketTypeFieldCommand);
+    .addCommand(ticketTypeFieldCommand)
+    .addCommand(exportTicketTypeCommand)
+    .addCommand(applyTicketTypeCommand);

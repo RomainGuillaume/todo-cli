@@ -1,6 +1,6 @@
 # Phase 30 — `ticket-type export`/`apply`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-30.md`
 
@@ -35,9 +35,9 @@ champs (`TicketField`) déclarés par le type.
 | 3 | Commande `tea type apply` (délègue à `update` + aux use cases d'ajout/retrait de champ de la Phase 27 pour toute différence de champs) | `ticket-type.command.ts` | Tests verts |
 
 ## Critères d'acceptation
-- [ ] `tea type export epic --json` liste les champs du type avec leur définition complète.
-- [ ] Modifier le nom d'un type dans le fichier exporté puis `apply` met à jour le type.
-- [ ] Ajouter un champ dans le fichier exporté puis `apply` crée le champ et rétro-applique la valeur par défaut
+- [x] `tea type export epic --json` liste les champs du type avec leur définition complète.
+- [x] Modifier le nom d'un type dans le fichier exporté puis `apply` met à jour le type.
+- [x] Ajouter un champ dans le fichier exporté puis `apply` crée le champ et rétro-applique la valeur par défaut
   aux tickets existants (même comportement que `tea type field add`, Phase 27).
 
 ## Vérification
