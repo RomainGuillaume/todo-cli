@@ -1,9 +1,9 @@
-import {describe, expect, it, afterEach} from "vitest";
+import {describe, expect, it, afterEach, vi} from "vitest";
 import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {z} from "zod";
-import {resolveInput, InputResolutionError} from "./resolve-input";
+import {resolveInput, resolveInputOrPrintError, InputResolutionError} from "./resolve-input";
 
 const schema = z.object({
 	name: z.string().min(1),
@@ -79,5 +79,27 @@ describe("resolveInput", () => {
 		await expect(resolveInput("not-json-and-not-a-file.json", schema)).rejects.toThrow(InputResolutionError);
 		await expect(resolveInput("not-json-and-not-a-file.json", schema)).rejects.toThrow(/neither valid JSON/);
 		await expect(resolveInput("not-json-and-not-a-file.json", schema)).rejects.toThrow(/existing file/);
+	});
+});
+
+describe("resolveInputOrPrintError", () => {
+	it("returns the resolution outcome on success", async () => {
+		const result = await resolveInputOrPrintError('{"name":"Acme"}', schema);
+
+		expect(result).toEqual({mode: "json", data: {name: "Acme"}});
+	});
+
+	it("prints a detailed error and returns null on failure, without throwing", async () => {
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		const previousExitCode = process.exitCode;
+
+		const result = await resolveInputOrPrintError("{}", schema);
+
+		expect(result).toBeNull();
+		expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("name"));
+		expect(process.exitCode).toBe(1);
+
+		errorSpy.mockRestore();
+		process.exitCode = previousExitCode;
 	});
 });

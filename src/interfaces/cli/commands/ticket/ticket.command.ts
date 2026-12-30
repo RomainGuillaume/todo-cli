@@ -16,6 +16,7 @@ import {resolveCurrentProject} from "../../utils/current-project.js";
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
+import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
 import type {Id} from "../../../../core/data/id.type.js";
 import type {Project} from "../../../../core/entities/project/project.entity.js";
 import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type.entity.js";
@@ -23,9 +24,11 @@ import type {Status} from "../../../../core/entities/status/status.entity.js";
 import type {TicketField} from "../../../../core/entities/ticket-field/ticket-field.entity.js";
 import type {Ticket} from "../../../../core/entities/ticket/ticket.entity.js";
 import type {TicketFieldValues} from "../../../../core/entities/ticket/ticket-field-values.type.js";
+import type {CreateTicketChild} from "../../../../core/entities/ticket/create/create-ticket.entity.js";
 import type {UpdateTicket} from "../../../../core/entities/ticket/update/update-ticket.entity.js";
 import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
 import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
+import {createTicketInputSchema, updateTicketInputSchema} from "../../../../core/entities/ticket/ticket.input-schema.js";
 
 const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.RED]: "🟥",
@@ -187,11 +190,45 @@ function renderTicketMarkdown(
     return lines.join("\n");
 }
 
+/**
+ * Prompts the user to attach children to a ticket, one relation + child
+ * ticket id at a time, repeatable; an empty relation name stops the loop
+ * (same pattern as the field-adding loop in `tea type add`). A ticket can
+ * have children of any ticket type, no protection is added (explicit
+ * decision, cf. Lot 6).
+ * @returns The declared children, in input order.
+ */
+async function promptTicketChildren(): Promise<CreateTicketChild[]> {
+    const children: CreateTicketChild[] = [];
+
+    while (true) {
+        console.log(chalk.italic.gray("(Attach children to this ticket)"));
+
+        const relationName = (await input({
+            message: "What's the relation name? (Return empty to stop here)",
+        })).trim();
+
+        if (!relationName) {
+            break;
+        }
+
+        const childTicketId = await input({
+            message: "What's the child ticket's id?",
+            validate: value => /^\d+$/.test(value.trim()) || "A numeric ticket id is required",
+        });
+
+        children.push({relationName, childTicketId: Number(childTicketId.trim())});
+    }
+
+    return children;
+}
+
 export const createTicketCommand = new Command()
     .name("add")
     .description("Crée un ticket")
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .option("--project <slug>", "Slug of the project to create the ticket in")
-    .action(async (options: {project?: string}) => {
+    .action(async (input_: string | undefined, options: {project?: string}) => {
         const db = DbContext.get();
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
@@ -199,6 +236,58 @@ export const createTicketCommand = new Command()
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
         const ticketRepository = new TicketRepository(new Logger("repository"), db);
         const createTicket = new CreateTicketUseCase(ticketRepository);
+
+        const resolved = await resolveInputOrPrintError(input_, createTicketInputSchema, "create");
+
+        if (resolved === null) {
+            return;
+        }
+
+        if (resolved.mode !== "interactive") {
+            const payload = resolved.data;
+
+            const {data: allProjects} = await projectRepository.find();
+            const project = allProjects.find(candidate => candidate.slug === payload.project);
+
+            if (!project) {
+                console.error(chalk.red(`Error: no project found with slug "${payload.project}"`));
+                process.exitCode = 1;
+                return;
+            }
+
+            const {data: allTypes} = await ticketTypeRepository.find();
+            const type = allTypes.filter(candidate => isVisibleFromProject(candidate, project))
+                .find(candidate => candidate.slug === payload.type);
+
+            if (!type) {
+                console.error(chalk.red(`Error: no ticket type found with slug "${payload.type}" visible from project "${project.slug}"`));
+                process.exitCode = 1;
+                return;
+            }
+
+            const {data: allStatuses} = await statusRepository.find();
+            const status = allStatuses.filter(candidate => isVisibleFromProject(candidate, project))
+                .find(candidate => candidate.slug === payload.status);
+
+            if (!status) {
+                console.error(chalk.red(`Error: no status found with slug "${payload.status}" visible from project "${project.slug}"`));
+                process.exitCode = 1;
+                return;
+            }
+
+            const ticket = await createTicket.execute({
+                projectId: project.id,
+                ticketTypeId: type.id,
+                statusId: status.id,
+                title: payload.title,
+                content: payload.content,
+                fields: payload.fields as TicketFieldValues | undefined,
+                children: payload.children,
+            });
+
+            console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
+            return;
+        }
 
         const project = await resolveCurrentProject(projectRepository, options.project);
 
@@ -266,6 +355,8 @@ export const createTicketCommand = new Command()
             choices: statuses.map(candidate => ({name: `${candidate.icon} ${candidate.name}`, value: candidate})),
         });
 
+        const children = await promptTicketChildren();
+
         const ticket = await createTicket.execute({
             projectId: project.id,
             ticketTypeId: type.id,
@@ -273,6 +364,7 @@ export const createTicketCommand = new Command()
             title,
             content,
             fields,
+            children,
         });
 
         console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
@@ -394,7 +486,8 @@ export const updateTicketCommand = new Command()
     .name("update")
     .description("Met à jour un ticket (titre, contenu, champs custom, status), chaque champ est optionnel")
     .argument("<id>", "Identifier of the ticket")
-    .action(async (id: string) => {
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .action(async (id: string, input_: string | undefined) => {
         const db = DbContext.get();
         const ticketRepository = new TicketRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
@@ -411,6 +504,52 @@ export const updateTicketCommand = new Command()
         }
 
         const project = await projectRepository.get(ticket.projectId);
+
+        const resolved = await resolveInputOrPrintError(input_, updateTicketInputSchema, "update");
+
+        if (resolved === null) {
+            return;
+        }
+
+        if (resolved.mode !== "interactive") {
+            const payload = resolved.data;
+            const patch: UpdateTicket = {};
+
+            if (payload.title !== undefined) {
+                patch.title = payload.title;
+            }
+
+            if (payload.content !== undefined) {
+                patch.content = payload.content;
+            }
+
+            if (payload.fields !== undefined) {
+                patch.fields = {...ticket.fields, ...payload.fields} as TicketFieldValues;
+            }
+
+            if (payload.status !== undefined) {
+                const {data: allStatuses} = await statusRepository.find();
+                const status = allStatuses.filter(candidate => isVisibleFromProject(candidate, project))
+                    .find(candidate => candidate.slug === payload.status);
+
+                if (!status) {
+                    console.error(chalk.red(`Error: no status found with slug "${payload.status}" visible from project "${project.slug}"`));
+                    process.exitCode = 1;
+                    return;
+                }
+
+                patch.statusId = status.id;
+            }
+
+            if (payload.children !== undefined) {
+                patch.children = payload.children;
+            }
+
+            const updated = await updateTicket.execute(ticket.id, patch);
+
+            console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated`));
+            return;
+        }
 
         const patch: UpdateTicket = {};
 
@@ -473,6 +612,12 @@ export const updateTicketCommand = new Command()
 
         if (status.id !== ticket.statusId) {
             patch.statusId = status.id;
+        }
+
+        const addChildren = await confirm({message: "Attach children to this ticket?", default: false});
+
+        if (addChildren) {
+            patch.children = await promptTicketChildren();
         }
 
         const updated = await updateTicket.execute(ticket.id, patch);

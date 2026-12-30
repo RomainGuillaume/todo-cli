@@ -8,11 +8,21 @@ import type { TicketRepositoryPort } from "../../../core/ports/repositories/tick
  * status must belong to the same organization/project as its project,
  * ADR-0003) is enforced by `TicketRepositoryPort.create()` itself (Phase
  * 17), since it must hold regardless of the caller.
+ *
+ * Children (Phase 25, Lot 6) are attached after creation, in declaration
+ * order: a ticket can have children of any type, no protection is added
+ * (explicit decision, cf. Lot 6).
  */
 export class CreateTicketUseCase implements ICreateTicketUseCase {
 	public constructor(private readonly ticketRepository: TicketRepositoryPort) {}
 
 	public async execute(ticket: CreateTicket): Promise<Ticket> {
-		return await this.ticketRepository.create(ticket);
+		const created = await this.ticketRepository.create(ticket);
+
+		for (const child of ticket.children ?? []) {
+			await this.ticketRepository.addChild(created.id, child.childTicketId, child.relationName);
+		}
+
+		return created;
 	}
 }

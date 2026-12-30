@@ -1,6 +1,7 @@
 import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve} from "node:path";
+import chalk from "chalk";
 import type {z} from "zod";
 import {markdownTableToObject, MarkdownTableError} from "./markdown-table.js";
 
@@ -126,4 +127,28 @@ export async function resolveInput<T>(
 	throw new InputResolutionError(
 		`File "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`,
 	);
+}
+
+/**
+ * CLI-friendly wrapper around {@link resolveInput}: prints a detailed,
+ * red error message and sets `process.exitCode = 1` instead of throwing,
+ * so every mutation command can handle resolution failures the same way.
+ * @param arg - The optional trailing argument passed to the command.
+ * @param schema - The model's Zod input schema (create or update) to validate against.
+ * @param mode - Whether `arg` is expected to be a "create" or "update" payload.
+ * @returns The resolution outcome, or `null` if it failed (already reported to the user).
+ */
+export async function resolveInputOrPrintError<T>(
+	arg: string | undefined,
+	schema: z.ZodType<T>,
+	mode: ResolveInputMode = "create",
+): Promise<ResolvedInput<T> | null> {
+	try {
+		return await resolveInput(arg, schema, mode);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error(chalk.red(`Error: ${message}`));
+		process.exitCode = 1;
+		return null;
+	}
 }

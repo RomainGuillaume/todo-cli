@@ -9,11 +9,20 @@ import type { TicketRepositoryPort } from "../../../core/ports/repositories/tick
  * Point 12): any status from the same organization/project scope as the
  * ticket can be chosen, that check being already enforced by
  * `TicketRepositoryPort.update()` (Phase 17).
+ *
+ * Children (Phase 25, Lot 6) are attached after the update, additively: any
+ * child listed is added, existing children are left untouched.
  */
 export class UpdateTicketUseCase implements IUpdateTicketUseCase {
 	public constructor(private readonly ticketRepository: TicketRepositoryPort) {}
 
 	public async execute(id: Id, ticket: UpdateTicket): Promise<Ticket> {
-		return await this.ticketRepository.update(id, ticket);
+		const updated = await this.ticketRepository.update(id, ticket);
+
+		for (const child of ticket.children ?? []) {
+			await this.ticketRepository.addChild(updated.id, child.childTicketId, child.relationName);
+		}
+
+		return updated;
 	}
 }
