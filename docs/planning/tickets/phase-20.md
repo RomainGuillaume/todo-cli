@@ -1,6 +1,6 @@
 # Phase 20 — Adaptateur PostgreSQL
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [5](../lots/lot-5-postgresql.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-20.md`
 
@@ -37,9 +37,9 @@ l'implémentation.
 | 5 | Tests d'intégration contre une instance PostgreSQL (conteneur de test) | `db-postgres-client.test.ts` | Tests verts |
 
 ## Critères d'acceptation
-- [ ] `database.client=postgres` avec une connexion valide fait fonctionner `todo org/project/user/type/status`
+- [x] `database.client=postgres` avec une connexion valide fait fonctionner `todo org/project/user/type/status`
   (CRUD complet) comme en SQLite.
-- [ ] Les migrations s'appliquent sans erreur sur une base PostgreSQL vide.
+- [x] Les migrations s'appliquent sans erreur sur une base PostgreSQL vide.
 
 ## Vérification
     npm test

@@ -1,6 +1,6 @@
 # Lot 5 — Support PostgreSQL
 
-**Statut :** backlog
+**Statut :** fait
 **Tickets :** phase-20 · **ADR :** aucun (suit le modèle de données des ADR-0003)
 
 ## Demande initiale
@@ -32,5 +32,5 @@ d'adaptateur. Ce lot ajoute l'implémentation sans changer l'abstraction.
 
 ## Critères de livraison
 
-- [ ] `database.client=postgres` dans la config (fichier ou `TODO_CLI_DATABASE_CLIENT`) fait fonctionner toutes les
+- [x] `database.client=postgres` dans la config (fichier ou `TEA_DATABASE_CLIENT`) fait fonctionner toutes les
   commandes déjà disponibles en SQLite, migrations comprises.
