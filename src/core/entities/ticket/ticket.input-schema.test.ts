@@ -2,21 +2,21 @@ import {describe, expect, it} from "vitest";
 import {createTicketInputSchema, updateTicketInputSchema} from "./ticket.input-schema";
 
 describe("createTicketInputSchema", () => {
-	it("accepts a valid payload without children", () => {
+	it("accepts a valid payload without relations", () => {
 		expect(
 			createTicketInputSchema.safeParse({project: "web", type: "bug", status: "backlog", title: "Fix it"}).success,
 		).toBe(true);
 	});
 
-	it("accepts a valid payload with children", () => {
+	it("accepts a valid payload with relations", () => {
 		const result = createTicketInputSchema.safeParse({
 			project: "web", type: "bug", status: "backlog", title: "Fix it",
-			children: [{relationName: "blocks", childTicketId: "3"}],
+			relations: [{relationName: "blocks", childTicketId: "3"}],
 		});
 
 		expect(result.success).toBe(true);
 		if (result.success) {
-			expect(result.data.children).toEqual([{relationName: "blocks", childTicketId: 3}]);
+			expect(result.data.relations).toEqual([{relationName: "blocks", childTicketId: 3}]);
 		}
 	});
 

@@ -132,15 +132,15 @@ describe("TicketRepository (SQLite integration)", () => {
         const epic = await repository.create({projectId: project.id, ticketTypeId: ticketType.id, statusId: status.id, title: "Epic"});
         const story = await repository.create({projectId: project.id, ticketTypeId: ticketType.id, statusId: status.id, title: "Story"});
 
-        await repository.addChild(epic.id, story.id, "UserStory");
+        await repository.addRelation(epic.id, story.id, "UserStory");
 
-        const children = await repository.listChildren(epic.id);
-        expect(children).toHaveLength(1);
-        expect(children[0].relationName).toBe("UserStory");
-        expect(children[0].ticket.id).toBe(story.id);
+        const relations = await repository.listRelations(epic.id);
+        expect(relations).toHaveLength(1);
+        expect(relations[0].relationName).toBe("UserStory");
+        expect(relations[0].ticket.id).toBe(story.id);
 
-        await repository.removeChild(epic.id, story.id, "UserStory");
-        expect(await repository.listChildren(epic.id)).toHaveLength(0);
+        await repository.removeRelation(epic.id, story.id, "UserStory");
+        expect(await repository.listRelations(epic.id)).toHaveLength(0);
     });
 
     it("deletes ticket_relation rows when the parent ticket is deleted (ON DELETE CASCADE)", async () => {
@@ -150,7 +150,7 @@ describe("TicketRepository (SQLite integration)", () => {
         const epic = await repository.create({projectId: project.id, ticketTypeId: ticketType.id, statusId: status.id, title: "Epic"});
         const story = await repository.create({projectId: project.id, ticketTypeId: ticketType.id, statusId: status.id, title: "Story"});
 
-        await repository.addChild(epic.id, story.id, "UserStory");
+        await repository.addRelation(epic.id, story.id, "UserStory");
         await repository.delete(epic.id);
 
         const rows = await db.getClient()("ticket_relation").where({parent_ticket_id: epic.id});

@@ -22,29 +22,29 @@ function makeRepository(): TicketRepositoryPort {
 		create: vi.fn(),
 		update: vi.fn().mockResolvedValue(baseTicket),
 		delete: vi.fn(),
-		addChild: vi.fn().mockResolvedValue(undefined),
-		removeChild: vi.fn(),
-		listChildren: vi.fn(),
+		addRelation: vi.fn().mockResolvedValue(undefined),
+		removeRelation: vi.fn(),
+		listRelations: vi.fn(),
 	};
 }
 
 describe("UpdateTicketUseCase", () => {
-	it("updates a ticket without attaching any child when none is given", async () => {
+	it("updates a ticket without attaching any relation when none is given", async () => {
 		const repository = makeRepository();
 		const useCase = new UpdateTicketUseCase(repository);
 
 		const result = await useCase.execute(1, {title: "New title"});
 
 		expect(result).toBe(baseTicket);
-		expect(repository.addChild).not.toHaveBeenCalled();
+		expect(repository.addRelation).not.toHaveBeenCalled();
 	});
 
-	it("additively attaches every declared child after the update", async () => {
+	it("additively attaches every declared relation after the update", async () => {
 		const repository = makeRepository();
 		const useCase = new UpdateTicketUseCase(repository);
 
-		await useCase.execute(1, {children: [{relationName: "blocks", childTicketId: 2}]});
+		await useCase.execute(1, {relations: [{relationName: "blocks", childTicketId: 2}]});
 
-		expect(repository.addChild).toHaveBeenCalledWith(baseTicket.id, 2, "blocks");
+		expect(repository.addRelation).toHaveBeenCalledWith(baseTicket.id, 2, "blocks");
 	});
 });

@@ -27,7 +27,7 @@ import type {Status} from "../../../../core/entities/status/status.entity.js";
 import type {TicketField} from "../../../../core/entities/ticket-field/ticket-field.entity.js";
 import type {Ticket} from "../../../../core/entities/ticket/ticket.entity.js";
 import type {TicketFieldValues} from "../../../../core/entities/ticket/ticket-field-values.type.js";
-import type {CreateTicketChild} from "../../../../core/entities/ticket/create/create-ticket.entity.js";
+import type {CreateTicketRelation} from "../../../../core/entities/ticket/create/create-ticket.entity.js";
 import type {UpdateTicket} from "../../../../core/entities/ticket/update/update-ticket.entity.js";
 import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
 import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
@@ -46,7 +46,7 @@ const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.BLACK]: "⬛",
 };
 
-const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt", "children"];
+const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt", "relations"];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -86,10 +86,10 @@ function isVisibleFromProject(scoped: {organizationId: Id | null; projectId: Id 
  * @param ticket - The ticket to project.
  * @param types - The known ticket types, used to resolve `ticketTypeId`.
  * @param statuses - The known statuses, used to resolve `statusId`.
- * @param childrenCount - Number of children attached to the ticket, for the `ls` summary column (Phase 31).
+ * @param relationsCount - Number of relations attached to the ticket, for the `ls` summary column (Phase 31).
  * @returns The displayable row.
  */
-function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[], childrenCount: number): Record<string, unknown> {
+function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[], relationsCount: number): Record<string, unknown> {
     const type = types.find(candidate => candidate.id === ticket.ticketTypeId);
     const status = statuses.find(candidate => candidate.id === ticket.statusId);
 
@@ -99,7 +99,7 @@ function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[], c
         status: status ? `${status.icon} ${status.name}` : ticket.statusId,
         title: ticket.title,
         createdAt: ticket.createdAt.toISOString().slice(0, 10),
-        children: formatListTotals([{label: "children", count: childrenCount}]),
+        relations: formatListTotals([{label: "relations", count: relationsCount}]),
     };
 }
 
@@ -153,7 +153,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
  * @param type - The ticket's type.
  * @param status - The ticket's status.
  * @param fields - The ticket type's declared fields, used to resolve field labels.
- * @param children - The ticket's children, grouped by relation name.
+ * @param relations - The ticket's relations, grouped by relation name.
  * @returns The Markdown document.
  */
 export function renderTicketMarkdown(
@@ -161,7 +161,7 @@ export function renderTicketMarkdown(
     type: TicketType | undefined,
     status: Status | undefined,
     fields: TicketField[],
-    children: {relationName: string; ticket: Ticket}[],
+    relations: {relationName: string; ticket: Ticket}[],
 ): string {
     const lines: string[] = [];
 
@@ -181,15 +181,15 @@ export function renderTicketMarkdown(
     lines.push("");
     lines.push(ticket.content || "_No content_");
 
-    const relationNames = [...new Set(children.map(child => child.relationName))];
+    const relationNames = [...new Set(relations.map(relation => relation.relationName))];
 
     for (const relationName of relationNames) {
         lines.push("");
         lines.push(`##### ${relationName}`);
         lines.push("");
 
-        for (const child of children.filter(candidate => candidate.relationName === relationName)) {
-            lines.push(`- \`${child.ticket.id}\` ${child.ticket.title}`);
+        for (const relation of relations.filter(candidate => candidate.relationName === relationName)) {
+            lines.push(`- \`${relation.ticket.id}\` ${relation.ticket.title}`);
         }
     }
 
@@ -197,18 +197,18 @@ export function renderTicketMarkdown(
 }
 
 /**
- * Prompts the user to attach children to a ticket, one relation + child
- * ticket id at a time, repeatable; an empty relation name stops the loop
- * (same pattern as the field-adding loop in `tea type add`). A ticket can
- * have children of any ticket type, no protection is added (explicit
+ * Prompts the user to attach relations to a ticket, one relation name +
+ * related ticket id at a time, repeatable; an empty relation name stops the
+ * loop (same pattern as the field-adding loop in `tea type add`). A ticket
+ * can have relations to any ticket type, no protection is added (explicit
  * decision, cf. Lot 6).
- * @returns The declared children, in input order.
+ * @returns The declared relations, in input order.
  */
-async function promptTicketChildren(): Promise<CreateTicketChild[]> {
-    const children: CreateTicketChild[] = [];
+async function promptTicketRelations(): Promise<CreateTicketRelation[]> {
+    const relations: CreateTicketRelation[] = [];
 
     while (true) {
-        console.log(chalk.italic.gray("(Attach children to this ticket)"));
+        console.log(chalk.italic.gray("(Attach relations to this ticket)"));
 
         const relationName = (await input({
             message: "What's the relation name? (Return empty to stop here)",
@@ -219,14 +219,14 @@ async function promptTicketChildren(): Promise<CreateTicketChild[]> {
         }
 
         const childTicketId = await input({
-            message: "What's the child ticket's id?",
+            message: "What's the related ticket's id?",
             validate: value => /^\d+$/.test(value.trim()) || "A numeric ticket id is required",
         });
 
-        children.push({relationName, childTicketId: Number(childTicketId.trim())});
+        relations.push({relationName, childTicketId: Number(childTicketId.trim())});
     }
 
-    return children;
+    return relations;
 }
 
 export const createTicketCommand = createCommand()
@@ -288,7 +288,7 @@ export const createTicketCommand = createCommand()
                 title: payload.title,
                 content: payload.content,
                 fields: payload.fields as TicketFieldValues | undefined,
-                children: payload.children,
+                relations: payload.relations,
             });
 
             console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
@@ -361,7 +361,7 @@ export const createTicketCommand = createCommand()
             choices: statuses.map(candidate => ({name: `${candidate.icon} ${candidate.name}`, value: candidate})),
         });
 
-        const children = await promptTicketChildren();
+        const relations = await promptTicketRelations();
 
         const ticket = await createTicket.execute({
             projectId: project.id,
@@ -370,7 +370,7 @@ export const createTicketCommand = createCommand()
             title,
             content,
             fields,
-            children,
+            relations,
         });
 
         console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
@@ -414,12 +414,12 @@ export const listTicketCommand = createCommand()
             tickets = tickets.filter(ticket => matchingTypeIds.has(ticket.ticketTypeId));
         }
 
-        const childrenCounts = await Promise.all(
-            tickets.map(ticket => ticketRepository.listChildren(ticket.id)),
+        const relationsCounts = await Promise.all(
+            tickets.map(ticket => ticketRepository.listRelations(ticket.id)),
         );
 
         await renderRows(
-            tickets.map((ticket, index) => toDisplayRow(ticket, allTypes, allStatuses, childrenCounts[index].length)),
+            tickets.map((ticket, index) => toDisplayRow(ticket, allTypes, allStatuses, relationsCounts[index].length)),
             TICKET_COLUMNS,
             options,
         );
@@ -457,11 +457,11 @@ export const showTicketCommand = createCommand()
             return;
         }
 
-        const [type, status, {data: fields}, children] = await Promise.all([
+        const [type, status, {data: fields}, relations] = await Promise.all([
             ticketTypeRepository.findOne(ticket.ticketTypeId),
             statusRepository.findOne(ticket.statusId),
             ticketFieldRepository.find(),
-            ticketRepository.listChildren(ticket.id),
+            ticketRepository.listRelations(ticket.id),
         ]);
 
         if (resolved.format === "markdown" || resolved.format === "md") {
@@ -470,7 +470,7 @@ export const showTicketCommand = createCommand()
                 type ?? undefined,
                 status ?? undefined,
                 fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
-                children,
+                relations,
             );
 
             if (options.output) {
@@ -490,7 +490,7 @@ export const showTicketCommand = createCommand()
             title: ticket.title,
             content: ticket.content,
             fields: ticket.fields,
-            children: formatList(children.map(child => `${child.relationName}: #${child.ticket.id} ${child.ticket.title}`)),
+            relations: formatList(relations.map(relation => `${relation.relationName}: #${relation.ticket.id} ${relation.ticket.title}`)),
         };
 
         await renderRows([row], Object.keys(row), {format: resolved.format, output: options.output});
@@ -555,8 +555,8 @@ export const updateTicketCommand = createCommand()
                 patch.statusId = status.id;
             }
 
-            if (payload.children !== undefined) {
-                patch.children = payload.children;
+            if (payload.relations !== undefined) {
+                patch.relations = payload.relations;
             }
 
             const updated = await updateTicket.execute(ticket.id, patch);
@@ -628,10 +628,10 @@ export const updateTicketCommand = createCommand()
             patch.statusId = status.id;
         }
 
-        const addChildren = await confirm({message: "Attach children to this ticket?", default: false});
+        const addRelations = await confirm({message: "Attach relations to this ticket?", default: false});
 
-        if (addChildren) {
-            patch.children = await promptTicketChildren();
+        if (addRelations) {
+            patch.relations = await promptTicketRelations();
         }
 
         const updated = await updateTicket.execute(ticket.id, patch);
@@ -652,23 +652,23 @@ function findStatusByText(statuses: Status[], text: string): Status | undefined 
 }
 
 /**
- * Filters out children that are already linked to a ticket, so that
+ * Filters out relations that are already linked to a ticket, so that
  * re-applying an unmodified export (round-trip) is idempotent instead of
  * failing on a duplicate relation.
- * @param ticketRepository - Repository used to list the ticket's existing children.
- * @param ticketId - Identifier of the ticket the children would be attached to.
- * @param children - The candidate children to attach.
- * @returns Only the children not already linked under the same relation.
+ * @param ticketRepository - Repository used to list the ticket's existing relations.
+ * @param ticketId - Identifier of the ticket the relations would be attached to.
+ * @param relations - The candidate relations to attach.
+ * @returns Only the relations not already linked under the same relation name.
  */
-async function filterUnlinkedChildren(
+async function filterUnlinkedRelations(
     ticketRepository: TicketRepository,
     ticketId: Id,
-    children: CreateTicketChild[],
-): Promise<CreateTicketChild[]> {
-    const existingChildren = await ticketRepository.listChildren(ticketId);
+    relations: CreateTicketRelation[],
+): Promise<CreateTicketRelation[]> {
+    const existingRelations = await ticketRepository.listRelations(ticketId);
 
-    return children.filter(child => !existingChildren.some(
-        existing => existing.relationName === child.relationName && existing.ticket.id === child.childTicketId,
+    return relations.filter(relation => !existingRelations.some(
+        existing => existing.relationName === relation.relationName && existing.ticket.id === relation.childTicketId,
     ));
 }
 
@@ -711,11 +711,11 @@ export const exportTicketCommand = createCommand()
             return;
         }
 
-        const [type, status, {data: fields}, children] = await Promise.all([
+        const [type, status, {data: fields}, relations] = await Promise.all([
             ticketTypeRepository.findOne(ticket.ticketTypeId),
             statusRepository.findOne(ticket.statusId),
             ticketFieldRepository.find(),
-            ticketRepository.listChildren(ticket.id),
+            ticketRepository.listRelations(ticket.id),
         ]);
 
         const content = format === "json"
@@ -725,14 +725,14 @@ export const exportTicketCommand = createCommand()
                 status: status?.slug,
                 content: ticket.content,
                 fields: ticket.fields,
-                children: children.map(child => ({relationName: child.relationName, childTicketId: child.ticket.id})),
+                relations: relations.map(relation => ({relationName: relation.relationName, childTicketId: relation.ticket.id})),
             }, null, 2)
             : renderTicketMarkdown(
                 ticket,
                 type ?? undefined,
                 status ?? undefined,
                 fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
-                children,
+                relations,
             );
 
         if (options.output) {
@@ -815,8 +815,8 @@ export const applyTicketCommand = createCommand()
                 return;
             }
 
-            if (result.data.children !== undefined && result.data.children.length > 0) {
-                patch.children = await filterUnlinkedChildren(ticketRepository, ticket.id, result.data.children);
+            if (result.data.relations !== undefined && result.data.relations.length > 0) {
+                patch.relations = await filterUnlinkedRelations(ticketRepository, ticket.id, result.data.relations);
             }
 
             if (result.data.status !== undefined) {
@@ -904,8 +904,8 @@ export const applyTicketCommand = createCommand()
             patch.statusId = status.id;
         }
 
-        if (parsed.children.length > 0) {
-            patch.children = await filterUnlinkedChildren(ticketRepository, ticket.id, parsed.children);
+        if (parsed.relations.length > 0) {
+            patch.relations = await filterUnlinkedRelations(ticketRepository, ticket.id, parsed.relations);
         }
 
         const updated = await updateTicket.execute(ticket.id, patch);

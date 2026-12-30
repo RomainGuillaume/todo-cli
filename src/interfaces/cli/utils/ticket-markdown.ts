@@ -11,13 +11,13 @@ export type ParsedTicketMarkdown = {
 	statusText?: string;
 	content: string;
 	fieldLabels: Record<string, string>;
-	children: {relationName: string; childTicketId: number}[];
+	relations: {relationName: string; childTicketId: number}[];
 };
 
 const LABEL_ROW = /^\|\s*\*\*(.+?)\*\*\s*\|\s*(.*?)\s*\|$/;
 const SEPARATOR_ROW = /^\|\s*-+\s*\|\s*-+\s*\|$/;
 const HEADING = /^#####\s+(.+)$/;
-const CHILD_BULLET = /^-\s*`(\d+)`/;
+const RELATION_BULLET = /^-\s*`(\d+)`/;
 
 /**
  * Strips the leading emoji/color token of a "icon name" or "color name"
@@ -121,7 +121,7 @@ export function parseTicketMarkdown(raw: string): ParsedTicketMarkdown {
 	const rawContent = contentSection.lines.join("\n");
 	const content = rawContent === "_No content_" ? "" : rawContent;
 
-	const children: {relationName: string; childTicketId: number}[] = [];
+	const relations: {relationName: string; childTicketId: number}[] = [];
 
 	for (const section of sections) {
 		if (section.name === "Content") {
@@ -129,15 +129,15 @@ export function parseTicketMarkdown(raw: string): ParsedTicketMarkdown {
 		}
 
 		for (const bulletLine of section.lines) {
-			const bulletMatch = CHILD_BULLET.exec(bulletLine);
+			const bulletMatch = RELATION_BULLET.exec(bulletLine);
 
 			if (!bulletMatch) {
-				throw new TicketMarkdownError(`Invalid child line in section "${section.name}": "${bulletLine}"`);
+				throw new TicketMarkdownError(`Invalid relation line in section "${section.name}": "${bulletLine}"`);
 			}
 
-			children.push({relationName: section.name, childTicketId: Number(bulletMatch[1])});
+			relations.push({relationName: section.name, childTicketId: Number(bulletMatch[1])});
 		}
 	}
 
-	return {id, title, statusText, content, fieldLabels, children};
+	return {id, title, statusText, content, fieldLabels, relations};
 }

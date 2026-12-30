@@ -43,7 +43,7 @@ describe("parseTicketMarkdown", () => {
 		expect(parsed.statusText).toBe("backlog");
 		expect(parsed.content).toBe("Some details");
 		expect(parsed.fieldLabels).toEqual({Severity: "high"});
-		expect(parsed.children).toEqual([{relationName: "blocks", childTicketId: 7}]);
+		expect(parsed.relations).toEqual([{relationName: "blocks", childTicketId: 7}]);
 	});
 
 	it("parses \"_No content_\" back to an empty string", () => {
@@ -66,9 +66,9 @@ describe("parseTicketMarkdown", () => {
 		expect(() => parseTicketMarkdown(markdown)).toThrow(/Content/);
 	});
 
-	it("rejects an invalid child bullet line", () => {
-		const markdown = "| **ID** | `1` |\n\n##### Content\n\nhi\n\n##### blocks\n\n- not-a-child-line";
+	it("rejects an invalid relation bullet line", () => {
+		const markdown = "| **ID** | `1` |\n\n##### Content\n\nhi\n\n##### blocks\n\n- not-a-relation-line";
 
-		expect(() => parseTicketMarkdown(markdown)).toThrow(/Invalid child line/);
+		expect(() => parseTicketMarkdown(markdown)).toThrow(/Invalid relation line/);
 	});
 });

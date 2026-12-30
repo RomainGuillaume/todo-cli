@@ -22,33 +22,33 @@ function makeRepository(): TicketRepositoryPort {
 		create: vi.fn().mockResolvedValue(baseTicket),
 		update: vi.fn(),
 		delete: vi.fn(),
-		addChild: vi.fn().mockResolvedValue(undefined),
-		removeChild: vi.fn(),
-		listChildren: vi.fn(),
+		addRelation: vi.fn().mockResolvedValue(undefined),
+		removeRelation: vi.fn(),
+		listRelations: vi.fn(),
 	};
 }
 
 describe("CreateTicketUseCase", () => {
-	it("creates a ticket without attaching any child when none is given", async () => {
+	it("creates a ticket without attaching any relation when none is given", async () => {
 		const repository = makeRepository();
 		const useCase = new CreateTicketUseCase(repository);
 
 		const result = await useCase.execute({projectId: 1, ticketTypeId: 1, statusId: 1, title: "Fix it"});
 
 		expect(result).toBe(baseTicket);
-		expect(repository.addChild).not.toHaveBeenCalled();
+		expect(repository.addRelation).not.toHaveBeenCalled();
 	});
 
-	it("attaches every declared child after creation", async () => {
+	it("attaches every declared relation after creation", async () => {
 		const repository = makeRepository();
 		const useCase = new CreateTicketUseCase(repository);
 
 		await useCase.execute({
 			projectId: 1, ticketTypeId: 1, statusId: 1, title: "Fix it",
-			children: [{relationName: "blocks", childTicketId: 2}, {relationName: "blocks", childTicketId: 3}],
+			relations: [{relationName: "blocks", childTicketId: 2}, {relationName: "blocks", childTicketId: 3}],
 		});
 
-		expect(repository.addChild).toHaveBeenNthCalledWith(1, baseTicket.id, 2, "blocks");
-		expect(repository.addChild).toHaveBeenNthCalledWith(2, baseTicket.id, 3, "blocks");
+		expect(repository.addRelation).toHaveBeenNthCalledWith(1, baseTicket.id, 2, "blocks");
+		expect(repository.addRelation).toHaveBeenNthCalledWith(2, baseTicket.id, 3, "blocks");
 	});
 });

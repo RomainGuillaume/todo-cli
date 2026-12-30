@@ -25,6 +25,10 @@ function run(...args: string[]) {
             PATH: process.env.PATH,
             XDG_CONFIG_HOME: home,
             XDG_DATA_HOME: home,
+            // Isolates the test from this repo's own project-level teapot.json
+            // (cf. getProjectConfigPath(), which otherwise defaults to ./teapot.json
+            // relative to the CLI's cwd, i.e. this repository).
+            TEA_FILE: join(home, "teapot.json"),
             TEA_DATABASE_CONNECTION_PASSWORD: "test-secret",
         },
     }).trim();

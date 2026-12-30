@@ -1,6 +1,6 @@
 # Phase 34 — Renommage complet `children` → `relation`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** refacto
 **Niveau :** simple · **Rapport :** `../reports/phase-34.md`
 
@@ -68,14 +68,14 @@ entre domaine et CLI) pour que `npm run build` reste vert à l'issue de ce ticke
 | 7 | Renommer `ParsedTicketMarkdown.children` → `.relations` | `ticket-markdown.ts` (+ `.test.ts`) | Tests verts |
 
 ## Critères d'acceptation
-- [ ] Plus aucune occurrence de `Child`/`children` (hors `childTicketId`, `parent_ticket_id`/`child_ticket_id`
+- [x] Plus aucune occurrence de `Child`/`children` (hors `childTicketId`, `parent_ticket_id`/`child_ticket_id`
   SQL) dans `src/core/`, `src/application/`, `src/infrastructure/databases/sqlite/repositories/ticket.repository.ts`,
   `src/interfaces/cli/commands/ticket/ticket.command.ts` et `src/interfaces/cli/utils/ticket-markdown.ts`.
-- [ ] Aucune migration SQL ajoutée ; la table `ticket_relation` et ses colonnes restent inchangées.
-- [ ] `tea ticket ls` affiche toujours une colonne (désormais nommée `relations`) avec le même contenu qu'avant
+- [x] Aucune migration SQL ajoutée ; la table `ticket_relation` et ses colonnes restent inchangées.
+- [x] `tea ticket ls` affiche toujours une colonne (désormais nommée `relations`) avec le même contenu qu'avant
   le renommage (le format change en Phase 35, pas ici).
-- [ ] `tea ticket cat`/`export`/`apply` en Markdown fonctionnent toujours à l'identique (aller-retour préservé).
-- [ ] Tous les tests existants passent après renommage (mêmes assertions, juste les noms importés qui changent).
+- [x] `tea ticket cat`/`export`/`apply` en Markdown fonctionnent toujours à l'identique (aller-retour préservé).
+- [x] Tous les tests existants passent après renommage (mêmes assertions, juste les noms importés qui changent).
 
 ## Vérification
     npm test

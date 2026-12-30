@@ -1,6 +1,6 @@
 import {z} from "zod";
 
-const ticketChildInputSchema = z.object({
+const ticketRelationInputSchema = z.object({
 	relationName: z.string().min(1, "A relation name is required"),
 	childTicketId: z.coerce.number().int().positive(),
 });
@@ -17,7 +17,7 @@ export const createTicketInputSchema = z.object({
 	title: z.string().min(1, "A title is required"),
 	content: z.string().optional(),
 	fields: z.record(z.string(), z.unknown()).optional(),
-	children: z.array(ticketChildInputSchema).optional(),
+	relations: z.array(ticketRelationInputSchema).optional(),
 });
 
 /**
@@ -31,7 +31,7 @@ export const updateTicketInputSchema = z.object({
 	title: z.string().min(1, "A title is required").optional(),
 	content: z.string().optional(),
 	fields: z.record(z.string(), z.unknown()).optional(),
-	children: z.array(ticketChildInputSchema).optional(),
+	relations: z.array(ticketRelationInputSchema).optional(),
 });
 
 export type CreateTicketInput = z.infer<typeof createTicketInputSchema>;

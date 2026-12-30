@@ -9,8 +9,8 @@ import type { TicketRepositoryPort } from "../../../core/ports/repositories/tick
  * ADR-0003) is enforced by `TicketRepositoryPort.create()` itself (Phase
  * 17), since it must hold regardless of the caller.
  *
- * Children (Phase 25, Lot 6) are attached after creation, in declaration
- * order: a ticket can have children of any type, no protection is added
+ * Relations (Phase 25, Lot 6) are attached after creation, in declaration
+ * order: a ticket can have relations to any type, no protection is added
  * (explicit decision, cf. Lot 6).
  */
 export class CreateTicketUseCase implements ICreateTicketUseCase {
@@ -19,8 +19,8 @@ export class CreateTicketUseCase implements ICreateTicketUseCase {
 	public async execute(ticket: CreateTicket): Promise<Ticket> {
 		const created = await this.ticketRepository.create(ticket);
 
-		for (const child of ticket.children ?? []) {
-			await this.ticketRepository.addChild(created.id, child.childTicketId, child.relationName);
+		for (const relation of ticket.relations ?? []) {
+			await this.ticketRepository.addRelation(created.id, relation.childTicketId, relation.relationName);
 		}
 
 		return created;
