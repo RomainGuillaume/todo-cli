@@ -1,6 +1,6 @@
 # Phase 28 — `status` : mécanisme d'input + export/apply
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-28.md`
 
@@ -31,9 +31,9 @@ le contrat Markdown générique "table à une ligne" (pas de rendu dédié comme
 | 3 | Commande `tea status apply` (nécessite un use case/chemin de mise à jour, `StatusRepository.update` à vérifier/ajouter si absent) | `status.command.ts`, repository si besoin | Tests verts |
 
 ## Critères d'acceptation
-- [ ] `tea status add '{"icon":"✅","name":"Done","organizationSlug":"..."}'` crée le statut sans prompt.
-- [ ] `tea status export done --json` puis `tea status apply` sur le fichier modifié met à jour le statut visé.
-- [ ] Un fichier ambigu (slug présent dans plusieurs organisations/projets) échoue avec le même message que
+- [x] `tea status add '{"icon":"✅","name":"Done","organizationSlug":"..."}'` crée le statut sans prompt.
+- [x] `tea status export done --json` puis `tea status apply` sur le fichier modifié met à jour le statut visé.
+- [x] Un fichier ambigu (slug présent dans plusieurs organisations/projets) échoue avec le même message que
   `resolveSingleStatus` ("ambigu, utilisez --organization/--project").
 
 ## Vérification
