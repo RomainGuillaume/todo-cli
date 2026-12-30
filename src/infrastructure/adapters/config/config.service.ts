@@ -217,6 +217,15 @@ export class ConfigService {
         if (fileConfig.currentUserId !== undefined) {
             target.currentUserId = fileConfig.currentUserId;
         }
+        if (fileConfig.currentProjectSlug !== undefined) {
+            target.currentProjectSlug = fileConfig.currentProjectSlug;
+        }
+        if (fileConfig.currentOrganizationSlug !== undefined) {
+            target.currentOrganizationSlug = fileConfig.currentOrganizationSlug;
+        }
+        if (fileConfig.defaultOutputFormat !== undefined) {
+            target.defaultOutputFormat = fileConfig.defaultOutputFormat;
+        }
 
         this.logger.debug("Configuration file loaded", {configPath});
         return Boolean(fileConfig.database?.connection?.filename);

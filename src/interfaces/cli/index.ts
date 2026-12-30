@@ -42,7 +42,7 @@ export const initializeCli = async (): Promise<Command> => {
         .addCommand(exportTicketCommand)
         .addCommand(applyTicketCommand)
         .addCommand(withoutDatabase(versionCommand))
-        .addCommand(withoutDatabase(configCommand))
+        .addCommand(configCommand)
         .addCommand(initCommand);
 
     installDbReadyHook(program);

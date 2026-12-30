@@ -30,4 +30,19 @@ export type Config = {
      * ticketTypeTemplate.
      */
     statusTemplate?: string;
+    /**
+     * CLI preference (ADR-0002 addendum, Lot 6.1): slug of the currently selected project.
+     * Absence means no selection.
+     */
+    currentProjectSlug?: string;
+    /**
+     * CLI preference (ADR-0002 addendum, Lot 6.1): slug of the currently selected organization.
+     * Absence means no selection.
+     */
+    currentOrganizationSlug?: string;
+    /**
+     * CLI preference (ADR-0002 addendum, Lot 6.1): output format used by listing commands
+     * when no explicit format is requested on the command line.
+     */
+    defaultOutputFormat?: "table" | "json" | "md";
 };

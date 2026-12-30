@@ -156,6 +156,24 @@ describe("ConfigService", () => {
             expect(config.dev).toBe(true);
         });
 
+        it("merges the CLI preferences from the config file", () => {
+            vi.mocked(fs.existsSync).mockReturnValue(true);
+            vi.mocked(fs.readFileSync).mockReturnValue(
+                JSON.stringify({
+                    currentProjectSlug: "core",
+                    currentOrganizationSlug: "acme",
+                    defaultOutputFormat: "json",
+                }),
+            );
+            const {service} = makeService();
+
+            const config = service.load();
+
+            expect(config.currentProjectSlug).toBe("core");
+            expect(config.currentOrganizationSlug).toBe("acme");
+            expect(config.defaultOutputFormat).toBe("json");
+        });
+
         it("throws ConfigurationFailureException when the config file is invalid JSON", () => {
             vi.mocked(fs.existsSync).mockReturnValue(true);
             vi.mocked(fs.readFileSync).mockReturnValue("{not json");
@@ -371,6 +389,20 @@ describe("ConfigService", () => {
             const parsed = JSON.parse(written);
             expect(parsed.database.client).toBe("postgres");
             expect(parsed.database.connection.host).toBe("old.local");
+        });
+
+        it("removes a preference persisted as undefined without touching other keys", async () => {
+            vi.mocked(fs.existsSync).mockReturnValue(true);
+            vi.mocked(fsp.readFile).mockResolvedValue(
+                JSON.stringify({currentProjectSlug: "core", defaultOutputFormat: "md"}),
+            );
+            const {service} = makeService();
+
+            await service.save({currentProjectSlug: undefined});
+
+            const written = JSON.parse(vi.mocked(fsp.writeFile).mock.calls[0][1] as string);
+            expect(written).not.toHaveProperty("currentProjectSlug");
+            expect(written.defaultOutputFormat).toBe("md");
         });
 
         it("returns the validated merged config", async () => {

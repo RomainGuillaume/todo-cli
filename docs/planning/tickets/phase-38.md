@@ -1,6 +1,6 @@
 # Phase 38 — Préférences CLI : schéma de config, `tea config use`, `tea config show` enrichi
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-38.md`
 
@@ -63,15 +63,15 @@ pose le schéma et la commande de persistance ; **la consommation** de ces préf
 | 4 | Vérifier que `tea config show` affiche les préférences une fois posées | — | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea config use --project <slug>` persiste `currentProjectSlug` dans `~/.config/tea/config.json` et aligne
+- [x] `tea config use --project <slug>` persiste `currentProjectSlug` dans `~/.config/tea/config.json` et aligne
   `currentOrganizationSlug` sur l'organisation de ce projet.
-- [ ] `tea config use --organization <slug>` persiste `currentOrganizationSlug` ; si le projet actuellement
+- [x] `tea config use --organization <slug>` persiste `currentOrganizationSlug` ; si le projet actuellement
   sélectionné n'appartient pas à cette organisation, `currentProjectSlug` est effacé.
-- [ ] `tea config use --format <table|json|md>` persiste `defaultOutputFormat`.
-- [ ] `tea config use --project none` (et `--organization none`) efface la préférence correspondante.
-- [ ] Un slug inconnu produit une erreur claire, code de sortie non nul, rien n'est persisté.
-- [ ] `tea config show` affiche les préférences actives.
-- [ ] `tea config use` fonctionne (a accès à la base de données) sans que `tea config show`/`tea config init`
+- [x] `tea config use --format <table|json|md>` persiste `defaultOutputFormat`.
+- [x] `tea config use --project none` (et `--organization none`) efface la préférence correspondante.
+- [x] Un slug inconnu produit une erreur claire, code de sortie non nul, rien n'est persisté.
+- [x] `tea config show` affiche les préférences actives.
+- [x] `tea config use` fonctionne (a accès à la base de données) sans que `tea config show`/`tea config init`
   n'en aient besoin.
 
 ## Vérification

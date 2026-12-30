@@ -76,3 +76,52 @@ it("persists fields with their parent type in SQLite", async () => {
         await db.destroy();
     }
 });
+
+function runFailing(...args: string[]): {status: number | null; stderr: string} {
+    try {
+        run(...args);
+    } catch (error) {
+        const {status, stderr} = error as {status: number | null; stderr: Buffer | string};
+        return {status, stderr: String(stderr)};
+    }
+    throw new Error(`expected "tea ${args.join(" ")}" to fail`);
+}
+
+it("persists CLI preferences with config use and shows them with config show", () => {
+    run("config", "init");
+    run("org", "add", JSON.stringify({name: "Acme"}));
+    run("org", "add", JSON.stringify({name: "Globex"}));
+    run("project", "add", JSON.stringify({name: "Core", organizationSlug: "acme"}));
+    const prefs = () => JSON.parse(readFileSync(join(home, "tea/config.json"), "utf8"));
+    const shown = () => JSON.parse(run("config", "show"));
+
+    run("config", "use", "--project", "core");
+    expect(prefs()).toMatchObject({currentProjectSlug: "core", currentOrganizationSlug: "acme"});
+    expect(shown()).toMatchObject({currentProjectSlug: "core", currentOrganizationSlug: "acme"});
+
+    run("config", "use", "--format", "json");
+    expect(shown().defaultOutputFormat).toBe("json");
+    expect(prefs().currentProjectSlug).toBe("core");
+
+    // Selecting an organization that does not contain the current project drops the project.
+    run("config", "use", "--organization", "globex");
+    expect(prefs().currentOrganizationSlug).toBe("globex");
+    expect(prefs()).not.toHaveProperty("currentProjectSlug");
+
+    run("config", "use", "--organization", "none");
+    expect(prefs()).not.toHaveProperty("currentOrganizationSlug");
+    expect(prefs().defaultOutputFormat).toBe("json");
+});
+
+it("config use rejects unknown slugs and missing options without persisting", () => {
+    run("config", "init");
+    const before = readFileSync(join(home, "tea/config.json"), "utf8");
+
+    const unknown = runFailing("config", "use", "--project", "ghost");
+    expect(unknown.status).not.toBe(0);
+    expect(unknown.stderr).toContain('no project found with slug "ghost"');
+    expect(runFailing("config", "use", "--organization", "ghost").status).not.toBe(0);
+    expect(runFailing("config", "use").stderr).toContain("at least one");
+
+    expect(readFileSync(join(home, "tea/config.json"), "utf8")).toBe(before);
+});
