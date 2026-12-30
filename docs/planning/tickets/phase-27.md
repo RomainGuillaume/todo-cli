@@ -1,6 +1,6 @@
 # Phase 27 — `ticket-type update` + gestion des champs avec rétro-application
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-27.md`
 
@@ -47,11 +47,11 @@ répercutant le changement sur tous les tickets existants de ce type.
 | 4 | Commandes `tea type field add`/`tea type field rm` | `ticket-type.command.ts` | Exécution manuelle |
 
 ## Critères d'acceptation
-- [ ] `tea type update <slug>` modifie le nom/la couleur d'un type existant, en interactif comme en JSON/fichier.
-- [ ] Ajouter un champ obligatoire à un type avec des tickets existants échoue tant qu'aucune valeur par défaut
+- [x] `tea type update <slug>` modifie le nom/la couleur d'un type existant, en interactif comme en JSON/fichier.
+- [x] Ajouter un champ obligatoire à un type avec des tickets existants échoue tant qu'aucune valeur par défaut
   n'est fournie ; avec une valeur par défaut, tous les tickets existants de ce type portent la nouvelle clé.
-- [ ] Un champ `DATE` ajouté avec "date du jour" comme défaut stocke la date du jour dans chaque ticket existant.
-- [ ] Supprimer un champ retire la clé correspondante de `fields` pour tous les tickets existants de ce type.
+- [x] Un champ `DATE` ajouté avec "date du jour" comme défaut stocke la date du jour dans chaque ticket existant.
+- [x] Supprimer un champ retire la clé correspondante de `fields` pour tous les tickets existants de ce type.
 
 ## Vérification
     npm test

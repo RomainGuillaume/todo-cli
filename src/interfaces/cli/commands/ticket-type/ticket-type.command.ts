@@ -4,6 +4,7 @@ import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketTypeRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket-type.repository.js";
+import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
 import {
     TicketFieldRepository
 } from "../../../../infrastructure/databases/sqlite/repositories/ticket-field.repository.js";
@@ -20,6 +21,11 @@ import type {Project} from "../../../../core/entities/project/project.entity.js"
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
+import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {updateTicketTypeInputSchema} from "../../../../core/entities/ticket-type/ticket-type.input-schema.js";
+import {AddFieldToTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/add-field-to-ticket-type.use-case.js";
+import {RemoveFieldFromTicketTypeUseCase} from "../../../../application/use-cases/ticket-type/remove-field-from-ticket-type.use-case.js";
+import {MissingDefaultValueException} from "../../../../core/errors/validation/missing-default-value.exception.js";
 
 const TICKET_TYPE_COLUMNS = ["color", "slug", "name", "createdAt", "fields"];
 const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope"];
@@ -417,6 +423,210 @@ const removeTicketTypeCommand = new Command()
         console.log(chalk.cyan(`✔ - Ticket type "${type.slug}" removed`));
     });
 
+/**
+ * Prompts for a new field's label, required flag, type and default value
+ * (Lot 6: "name, is required, type, default value"). For a DATE field, the
+ * "today" shortcut is resolved immediately to a fixed value, never
+ * recomputed later.
+ * @returns The field to create, ready for `AddFieldToTicketTypeUseCase`.
+ */
+async function promptNewField(): Promise<Omit<CreateTicketField, "ticketTypeId">> {
+    const label = (await input({
+        message: "What's the field name?",
+        validate: value => value.trim().length > 0 || "A name is required",
+    })).trim();
+
+    const required = await confirm({message: "Is it required?", default: true});
+
+    const typeKeys = Object.keys(TicketFieldTypeEnum)
+        .filter((k) => Number.isNaN(Number(k)))
+        .map((k) => ({name: k, value: TicketFieldTypeEnum[k as keyof typeof TicketFieldTypeEnum]}));
+
+    const fieldType: number = await select({message: "Select the field type", choices: typeKeys});
+
+    let defaultValue: unknown = null;
+
+    if (fieldType === TicketFieldTypeEnum.DATE) {
+        const choice = await select({
+            message: "Default value?",
+            choices: [
+                {name: "None", value: "none"},
+                {name: "Today's date", value: "today"},
+                {name: "A fixed date", value: "fixed"},
+            ],
+        });
+
+        if (choice === "today") {
+            defaultValue = new Date().toISOString().slice(0, 10);
+        } else if (choice === "fixed") {
+            defaultValue = (await input({message: "Default date (YYYY-MM-DD)"})).trim();
+        }
+    } else if (fieldType === TicketFieldTypeEnum.BOOLEAN) {
+        const hasDefault = await confirm({message: "Set a default value?", default: false});
+        defaultValue = hasDefault ? await confirm({message: "Default value"}) : null;
+    } else {
+        const raw = (await input({message: "Default value? (leave empty for none)"})).trim();
+        if (raw !== "") {
+            defaultValue = fieldType === TicketFieldTypeEnum.NUMBER ? Number(raw) : raw;
+        }
+    }
+
+    return {label, required, type: fieldType, content: {_value: defaultValue}};
+}
+
+const updateTicketTypeCommand = new Command()
+    .name("update")
+    .description("Updates an existing ticket type's name and/or color")
+    .argument("<slug>", "Slug of the ticket type")
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .action(async (slug: string, input_: string | undefined, options: ScopeDisambiguationOptions) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+
+        const type = await resolveSingleTicketType(ticketTypeRepository, organizationRepository, projectRepository, slug, options);
+
+        if (!type) {
+            return;
+        }
+
+        const resolved = await resolveInputOrPrintError(input_, updateTicketTypeInputSchema, "update");
+
+        if (resolved === null) {
+            return;
+        }
+
+        let name = type.name;
+        let color = type.color;
+
+        if (resolved.mode === "interactive") {
+            const newName = (await input({message: `Name (leave empty to keep "${type.name}")`})).trim();
+            if (newName !== "") {
+                name = newName;
+            }
+
+            const colorKeys = Object.keys(TicketTypeColorEnum) as (keyof typeof TicketTypeColorEnum)[];
+            color = await select({
+                message: "Color",
+                choices: colorKeys.map((k) => ({name: k, value: TicketTypeColorEnum[k]})),
+                default: type.color,
+            });
+        } else {
+            const payload = resolved.data;
+            if (payload.name !== undefined) {
+                name = payload.name;
+            }
+            if (payload.color !== undefined) {
+                color = payload.color;
+            }
+        }
+
+        const updated = await ticketTypeRepository.update(type.id, {
+            name,
+            color,
+            organizationId: type.organizationId,
+            projectId: type.projectId,
+        });
+
+        console.log(chalk.cyan(`✔ - Ticket type "${updated.slug}" updated`));
+    });
+
+const addTicketTypeFieldCommand = new Command()
+    .name("add")
+    .description("Adds a field to an existing ticket type, propagating it to its existing tickets")
+    .argument("<slug>", "Slug of the ticket type")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .action(async (slug: string, options: ScopeDisambiguationOptions) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+
+        const type = await resolveSingleTicketType(ticketTypeRepository, organizationRepository, projectRepository, slug, options);
+
+        if (!type) {
+            return;
+        }
+
+        const field = await promptNewField();
+
+        try {
+            const created = await db.getClient().transaction(async trx => {
+                const transactionDb = {getClient: () => trx};
+                const logger = new Logger("repository");
+                const useCase = new AddFieldToTicketTypeUseCase(
+                    new TicketFieldRepository(logger, transactionDb),
+                    new TicketRepository(logger, transactionDb),
+                );
+                return await useCase.execute(type.id, field);
+            });
+
+            console.log(chalk.cyan(`✔ - Field "${created.label}" added to type "${type.slug}"`));
+        } catch (e: unknown) {
+            if (e instanceof MissingDefaultValueException) {
+                console.error(chalk.red(`Error: ${e.message}`));
+                process.exitCode = 1;
+                return;
+            }
+
+            throw e;
+        }
+    });
+
+const removeTicketTypeFieldCommand = new Command()
+    .name("rm")
+    .aliases(["delete", "erase"])
+    .description("Removes a field from an existing ticket type, propagating the removal to its existing tickets")
+    .argument("<slug>", "Slug of the ticket type")
+    .argument("<field>", "Name or label of the field to remove")
+    .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
+    .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
+    .action(async (slug: string, fieldIdentifier: string, options: ScopeDisambiguationOptions) => {
+        const db = DbContext.get();
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const type = await resolveSingleTicketType(ticketTypeRepository, organizationRepository, projectRepository, slug, options);
+
+        if (!type) {
+            return;
+        }
+
+        const {data: allFields} = await ticketFieldRepository.find();
+        const field = allFields.find(candidate =>
+            candidate.ticketTypeId === type.id && (candidate.name === fieldIdentifier || candidate.label === fieldIdentifier));
+
+        if (!field) {
+            console.error(chalk.red(`Error: no field named "${fieldIdentifier}" found on type "${type.slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        await db.getClient().transaction(async trx => {
+            const transactionDb = {getClient: () => trx};
+            const logger = new Logger("repository");
+            const useCase = new RemoveFieldFromTicketTypeUseCase(
+                new TicketFieldRepository(logger, transactionDb),
+                new TicketRepository(logger, transactionDb),
+            );
+            return await useCase.execute(field.id);
+        });
+
+        console.log(chalk.cyan(`✔ - Field "${field.label}" removed from type "${type.slug}"`));
+    });
+
+const ticketTypeFieldCommand = new Command()
+    .name("field")
+    .description("Manages a ticket type's fields")
+    .addCommand(addTicketTypeFieldCommand)
+    .addCommand(removeTicketTypeFieldCommand);
+
 export const ticketTypeCommand = new Command()
     .name("type")
     .description("Gère les types de tickets")
@@ -433,4 +643,6 @@ export const ticketTypeCommand = new Command()
     .addCommand(createTicketTypeCommand)
     .addCommand(listTicketTypeCommand)
     .addCommand(showTicketTypeCommand)
-    .addCommand(removeTicketTypeCommand);
+    .addCommand(removeTicketTypeCommand)
+    .addCommand(updateTicketTypeCommand)
+    .addCommand(ticketTypeFieldCommand);
