@@ -5,6 +5,7 @@ import type {User} from "../../../../core/entities/user/user.entity.js";
 import type {UserQuery} from "../../../../core/entities/user/user.query.js";
 import type {UserRepositoryPort} from "../../../../core/ports/repositories/user.repository.port.js";
 import type {UpdateUser} from "../../../../core/entities/user/update/update-user.entity.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
@@ -31,10 +32,12 @@ export class UserRepository implements UserRepositoryPort {
     /**
      * @param logger - Logger used to debug repository operations.
      * @param db - Database port used to execute queries.
+     * @param actingUser - Port resolving who acts, used to audit creations and updates.
      */
     public constructor(
         private readonly logger: ILoggerPort,
-        private readonly db: Pick<IDbPort, "getClient">
+        private readonly db: Pick<IDbPort, "getClient">,
+        private readonly actingUser: ActingUserPort
     ) {
     }
 
@@ -149,7 +152,7 @@ export class UserRepository implements UserRepositoryPort {
 
         try {
             const [row] = await this.db.getClient()(userTableName)
-                .insert(createUserToPersistent(value))
+                .insert(createUserToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
@@ -193,7 +196,7 @@ export class UserRepository implements UserRepositoryPort {
         try {
             const [row] = await this.db.getClient()(userTableName)
                 .where({id})
-                .update(updateUserToPersistent(value))
+                .update(updateUserToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {

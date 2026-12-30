@@ -12,6 +12,9 @@ import {UpdateFailureException} from "../../../../core/errors/resource/update-fa
 import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
 import {ticketFieldTableName} from "../models/ticket-field/ticket-field.model.js";
 import type {TicketFieldModel} from "../models/ticket-field/ticket-field.model.js";
+import {DbSqliteClient} from "../db-sqlite-client.js";
+import {Logger} from "../../../adapters/logger/logger.js";
+import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -163,7 +166,7 @@ describe("TicketFieldRepository", () => {
     });
 
     describe("find", () => {
-        it("returns all ticket fields ordered by name and logs the count", async () => {
+        it("returns all ticket fields in declaration order and logs the count", async () => {
             const {db, qb} = makeMockDb();
             qb.orderBy.mockResolvedValue([modelRow(), modelRow({id: 2})]);
 
@@ -171,7 +174,7 @@ describe("TicketFieldRepository", () => {
             const result = await repository.find();
 
             expect(result.data).toHaveLength(2);
-            expect(qb.orderBy).toHaveBeenCalledWith("name", "desc");
+            expect(qb.orderBy).toHaveBeenCalledWith("id", "asc");
             expect(logger.debug).toHaveBeenCalledWith(
                 expect.stringContaining(`Finding ${ticketFieldTableName}`),
                 expect.objectContaining({table: ticketFieldTableName}),
@@ -320,5 +323,27 @@ describe("TicketFieldRepository", () => {
 
             await expect(repository.delete(1)).rejects.toThrow(NotFoundException);
         });
+    });
+});
+
+describe("find ordering against a real SQLite database (B3)", () => {
+    it("returns the fields in declaration order, not in name order", async () => {
+        const logger = new Logger("test");
+        const db = new DbSqliteClient(logger, {connection: {filename: ":memory:"}});
+
+        try {
+            await db.ensureReady();
+            const repository = new TicketFieldRepository(logger, db);
+
+            for (const [label, type] of [["Points", TicketFieldTypeEnum.NUMBER], ["Flag", TicketFieldTypeEnum.BOOLEAN], ["Note", TicketFieldTypeEnum.STRING]] as const) {
+                await repository.create({label, type, required: false});
+            }
+
+            const {data} = await repository.find();
+
+            expect(data.map(field => field.label)).toEqual(["Points", "Flag", "Note"]);
+        } finally {
+            await db.destroy();
+        }
     });
 });

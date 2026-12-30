@@ -156,6 +156,24 @@ describe("ConfigService", () => {
             expect(config.dev).toBe(true);
         });
 
+        it("merges the CLI preferences from the config file", () => {
+            vi.mocked(fs.existsSync).mockReturnValue(true);
+            vi.mocked(fs.readFileSync).mockReturnValue(
+                JSON.stringify({
+                    currentProjectSlug: "core",
+                    currentOrganizationSlug: "acme",
+                    defaultOutputFormat: "json",
+                }),
+            );
+            const {service} = makeService();
+
+            const config = service.load();
+
+            expect(config.currentProjectSlug).toBe("core");
+            expect(config.currentOrganizationSlug).toBe("acme");
+            expect(config.defaultOutputFormat).toBe("json");
+        });
+
         it("throws ConfigurationFailureException when the config file is invalid JSON", () => {
             vi.mocked(fs.existsSync).mockReturnValue(true);
             vi.mocked(fs.readFileSync).mockReturnValue("{not json");
@@ -212,9 +230,9 @@ describe("ConfigService", () => {
         });
 
         describe("project configuration layer", () => {
-            const PROJECT_PATH = path.join(process.cwd(), ".tea.json");
+            const PROJECT_PATH = path.join(process.cwd(), "teapot.json");
 
-            it("merges ./.tea.json over the global config file", () => {
+            it("merges ./teapot.json over the global config file", () => {
                 vi.mocked(fs.existsSync).mockImplementation(
                     (p) => p === CONFIG_PATH || p === PROJECT_PATH,
                 );
@@ -236,7 +254,7 @@ describe("ConfigService", () => {
                 expect(config.database.connection.host).toBe("project.local");
             });
 
-            it("uses TEA_FILE instead of ./.tea.json when set", () => {
+            it("uses TEA_FILE instead of ./teapot.json when set", () => {
                 const customPath = "/custom/project-config.json";
                 vi.stubEnv("TEA_FILE", customPath);
                 vi.mocked(fs.existsSync).mockImplementation((p) => p === customPath);
@@ -371,6 +389,20 @@ describe("ConfigService", () => {
             const parsed = JSON.parse(written);
             expect(parsed.database.client).toBe("postgres");
             expect(parsed.database.connection.host).toBe("old.local");
+        });
+
+        it("removes a preference persisted as undefined without touching other keys", async () => {
+            vi.mocked(fs.existsSync).mockReturnValue(true);
+            vi.mocked(fsp.readFile).mockResolvedValue(
+                JSON.stringify({currentProjectSlug: "core", defaultOutputFormat: "md"}),
+            );
+            const {service} = makeService();
+
+            await service.save({currentProjectSlug: undefined});
+
+            const written = JSON.parse(vi.mocked(fsp.writeFile).mock.calls[0][1] as string);
+            expect(written).not.toHaveProperty("currentProjectSlug");
+            expect(written.defaultOutputFormat).toBe("md");
         });
 
         it("returns the validated merged config", async () => {

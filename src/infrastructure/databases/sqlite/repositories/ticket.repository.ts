@@ -5,7 +5,8 @@ import type {Ticket} from "../../../../core/entities/ticket/ticket.entity.js";
 import type {TicketQuery} from "../../../../core/entities/ticket/ticket.query.js";
 import type {TicketRepositoryPort} from "../../../../core/ports/repositories/ticket.repository.port.js";
 import type {UpdateTicket} from "../../../../core/entities/ticket/update/update-ticket.entity.js";
-import type {TicketChild} from "../../../../core/entities/ticket/relation/ticket-child.type.js";
+import type {TicketRelation} from "../../../../core/entities/ticket/relation/ticket-relation.type.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
@@ -55,10 +56,12 @@ export class TicketRepository implements TicketRepositoryPort {
     /**
      * @param logger - Logger used to debug repository operations.
      * @param db - Database port used to execute queries.
+     * @param actingUser - Port resolving who acts, used to audit creations and updates.
      */
     public constructor(
         private readonly logger: ILoggerPort,
-        private readonly db: Pick<IDbPort, "getClient">
+        private readonly db: Pick<IDbPort, "getClient">,
+        private readonly actingUser: ActingUserPort
     ) {
     }
 
@@ -178,7 +181,7 @@ export class TicketRepository implements TicketRepositoryPort {
             await this._assertSameScope(value.projectId, value.ticketTypeId, value.statusId);
 
             const [row] = await this.db.getClient()(ticketTableName)
-                .insert(createTicketToPersistent(value))
+                .insert(createTicketToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
@@ -231,7 +234,7 @@ export class TicketRepository implements TicketRepositoryPort {
 
             const [row] = await this.db.getClient()(ticketTableName)
                 .where({id})
-                .update(updateTicketToPersistent(value, current))
+                .update(updateTicketToPersistent(value, current, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
@@ -302,15 +305,16 @@ export class TicketRepository implements TicketRepositoryPort {
     }
 
     /**
-     * Links a ticket as the child of another, under a named relation
-     * (e.g. a "UserStory" relation between an Epic and its children).
+     * Links a ticket as the relation target of another, under a named
+     * relation (e.g. a "UserStory" relation between an Epic and its
+     * stories).
      *
      * @param parentTicketId - Identifier of the parent ticket.
-     * @param childTicketId - Identifier of the child ticket.
+     * @param childTicketId - Identifier of the related ticket.
      * @param relationName - Name of the relation.
      */
-    public async addChild(parentTicketId: Id, childTicketId: Id, relationName: string): Promise<void> {
-        this.logger.debug(`Adding child to ${ticketRelationTableName}`, {
+    public async addRelation(parentTicketId: Id, childTicketId: Id, relationName: string): Promise<void> {
+        this.logger.debug(`Adding relation to ${ticketRelationTableName}`, {
             table: ticketRelationTableName,
             parentTicketId,
             childTicketId,
@@ -325,7 +329,7 @@ export class TicketRepository implements TicketRepositoryPort {
             });
         } catch (e: unknown) {
             this.logger.error(
-                `Failed to add child to ${ticketRelationTableName}`,
+                `Failed to add relation to ${ticketRelationTableName}`,
                 e instanceof Error ? e : new Error(String(e)),
                 {table: ticketRelationTableName, parentTicketId, childTicketId, relationName},
             );
@@ -335,14 +339,14 @@ export class TicketRepository implements TicketRepositoryPort {
     }
 
     /**
-     * Removes a child ticket relation.
+     * Removes a ticket relation.
      *
      * @param parentTicketId - Identifier of the parent ticket.
-     * @param childTicketId - Identifier of the child ticket.
+     * @param childTicketId - Identifier of the related ticket.
      * @param relationName - Name of the relation.
      */
-    public async removeChild(parentTicketId: Id, childTicketId: Id, relationName: string): Promise<void> {
-        this.logger.debug(`Removing child from ${ticketRelationTableName}`, {
+    public async removeRelation(parentTicketId: Id, childTicketId: Id, relationName: string): Promise<void> {
+        this.logger.debug(`Removing relation from ${ticketRelationTableName}`, {
             table: ticketRelationTableName,
             parentTicketId,
             childTicketId,
@@ -359,7 +363,7 @@ export class TicketRepository implements TicketRepositoryPort {
                 .del();
         } catch (e: unknown) {
             this.logger.error(
-                `Failed to remove child from ${ticketRelationTableName}`,
+                `Failed to remove relation from ${ticketRelationTableName}`,
                 e instanceof Error ? e : new Error(String(e)),
                 {table: ticketRelationTableName, parentTicketId, childTicketId, relationName},
             );
@@ -369,13 +373,13 @@ export class TicketRepository implements TicketRepositoryPort {
     }
 
     /**
-     * Lists the children of a ticket, grouped with their relation name.
+     * Lists the relations of a ticket, grouped with their relation name.
      *
      * @param parentTicketId - Identifier of the parent ticket.
-     * @returns The children tickets, each with the name of their relation to the parent.
+     * @returns The related tickets, each with the name of their relation to the parent.
      */
-    public async listChildren(parentTicketId: Id): Promise<TicketChild[]> {
-        this.logger.debug(`Listing children of ${ticketTableName}`, {table: ticketRelationTableName, parentTicketId});
+    public async listRelations(parentTicketId: Id): Promise<TicketRelation[]> {
+        this.logger.debug(`Listing relations of ${ticketTableName}`, {table: ticketRelationTableName, parentTicketId});
 
         try {
             const rows = await this.db.getClient()(ticketRelationTableName)
@@ -388,7 +392,7 @@ export class TicketRepository implements TicketRepositoryPort {
                 ticket: persistentToTicket(row),
             }));
 
-            this.logger.debug(`Listed children of ${ticketTableName}`, {
+            this.logger.debug(`Listed relations of ${ticketTableName}`, {
                 table: ticketRelationTableName,
                 parentTicketId,
                 count: data.length,
@@ -397,7 +401,7 @@ export class TicketRepository implements TicketRepositoryPort {
             return data;
         } catch (e: unknown) {
             this.logger.error(
-                `Failed to list children of ${ticketTableName}`,
+                `Failed to list relations of ${ticketTableName}`,
                 e instanceof Error ? e : new Error(String(e)),
                 {table: ticketRelationTableName, parentTicketId},
             );

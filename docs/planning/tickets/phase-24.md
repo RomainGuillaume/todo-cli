@@ -1,6 +1,6 @@
 # Phase 24 — Rendu markdown stylisé + raccourcis `--json`/`--md`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-24.md`
 
@@ -33,10 +33,10 @@ tableau Markdown brut), et les raccourcis `--json`/`--md` fonctionnent partout o
 | 3 | Ajouter `--json`/`--md` (et la détection de conflit avec `--format`) sur chaque commande `ls`/`cat` existante | les 6 fichiers de commande listés ci-dessus | Exécution manuelle |
 
 ## Critères d'acceptation
-- [ ] `tea ticket cat <id> --md` affiche un rendu stylisé (gras, puces, etc.) au lieu d'un tableau Markdown brut.
-- [ ] `--json` et `--md` produisent le même résultat que `--format json`/`--format md` sur chaque commande
+- [x] `tea ticket cat <id> --md` affiche un rendu stylisé (gras, puces, etc.) au lieu d'un tableau Markdown brut.
+- [x] `--json` et `--md` produisent le même résultat que `--format json`/`--format md` sur chaque commande
   concernée.
-- [ ] `--format json --md` (ou toute combinaison incohérente) échoue avec un message d'erreur clair.
+- [x] `--format json --md` (ou toute combinaison incohérente) échoue avec un message d'erreur clair.
 
 ## Vérification
     npm test

@@ -1,4 +1,7 @@
-import {Command} from "commander";
+import {existsSync} from "node:fs";
+import {readFile} from "node:fs/promises";
+import {extname, resolve as resolvePath} from "node:path";
+import {createCommand} from "../../utils/command-factory.js";
 import {input} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -7,14 +10,24 @@ import {OrganizationRepository} from "../../../../infrastructure/databases/sqlit
 import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
 import {CreateOrganizationUseCase} from "../../../../application/use-cases/organization/create-organization.use-case.js";
 import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
-import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
+import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
+import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
+import {createOrganizationInputSchema, updateOrganizationInputSchema} from "../../../../core/entities/organization/organization.input-schema.js";
+import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
 
 type ListOptions = {
     format?: OutputFormat;
+    json?: boolean;
+    md?: boolean;
     output?: string;
     filter?: string;
 };
@@ -38,9 +51,19 @@ function toDisplayRow(organization: Organization): Record<string, unknown> {
  * standard output or to a file.
  * @param organizations - The organizations to render.
  * @param options - Rendering options (format, output file, filter).
+ * @param defaultFormat - Persisted default format, only passed by the listing commands.
+ * @param audit - Creator/last modifier names, only passed by the detail ("cat") view (ADR-0007).
  */
-async function renderOrganizations(organizations: Organization[], options: ListOptions): Promise<void> {
-    let rows = organizations.map(toDisplayRow);
+async function renderOrganizations(organizations: Organization[], options: ListOptions, defaultFormat?: OutputFormat, audit?: AuditNames): Promise<void> {
+    const resolved = resolveOutputFormat(options, defaultFormat);
+
+    if (!resolved.ok) {
+        console.error(chalk.red(`Error: ${resolved.error}`));
+        process.exitCode = 1;
+        return;
+    }
+
+    let rows = organizations.map(organization => audit ? {...toDisplayRow(organization), ...toAuditCells(organization, audit)} : toDisplayRow(organization));
 
     if (options.filter) {
         const parsed = parseFilterOption(options.filter);
@@ -54,7 +77,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, ORGANIZATION_COLUMNS, {format: options.format});
+    const content = formatRows(rows, audit ? [...ORGANIZATION_COLUMNS, ...AUDIT_DETAIL_COLUMNS] : ORGANIZATION_COLUMNS, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -62,53 +85,77 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         return;
     }
 
-    console.log(content);
+    console.log(renderForDisplay(content, resolved.format));
 }
 
-const createOrganizationCommand = new Command()
+/**
+ * Prints an organization's detail, the way `cat` does (Phase 51).
+ * @param organization - The organization to display.
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showOrganizationDetail(organization: Organization, options: Omit<ListOptions, "filter">): Promise<void> {
+    const userRepository = new UserRepository(new Logger("repository"), DbContext.get(), new CliActingUserAdapter());
+
+    await renderOrganizations([organization], options, undefined, await resolveAuditNames(userRepository, organization));
+}
+
+const createOrganizationCommand = createCommand()
     .name("add")
     .description("Creates an organization")
-    .action(async () => {
+    .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
+    .action(async (input_: string | undefined) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createOrganization = new CreateOrganizationUseCase(organizationRepository);
 
-        const name = (await input({
-            message: "What's the organization name?",
-            validate: value => value.trim().length > 0 || "A name is required",
-        })).trim();
+        const resolved = await resolveInputOrPrintError(input_, createOrganizationInputSchema, "create");
+
+        if (resolved === null) {
+            return;
+        }
+
+        const name = resolved.mode === "interactive"
+            ? (await input({
+                message: "What's the organization name?",
+                validate: value => value.trim().length > 0 || "A name is required",
+            })).trim()
+            : resolved.data.name;
 
         const organization = await createOrganization.execute({name});
 
-        console.log(chalk.cyan(`✔ - Organization "${organization.name}" (${organization.slug}) saved`));
+        await printMutationResult("add", countFilledFields({name}), () => showOrganizationDetail(organization, {}));
     });
 
-const listOrganizationCommand = new Command()
+const listOrganizationCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists organizations")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Acme\"")
     .action(async (options: ListOptions) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await organizationRepository.find();
 
-        await renderOrganizations(data, options);
+        await renderOrganizations(data, options, loadDefaultOutputFormat());
     });
 
-const showOrganizationCommand = new Command()
+const showOrganizationCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows an organization's details")
     .argument("<slug>", "Slug of the organization")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter">) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await organizationRepository.find();
         const organization = data.find(candidate => candidate.slug === slug);
@@ -119,10 +166,10 @@ const showOrganizationCommand = new Command()
             return;
         }
 
-        await renderOrganizations([organization], options);
+        await showOrganizationDetail(organization, options);
     });
 
-const removeOrganizationCommand = new Command()
+const removeOrganizationCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes an organization")
@@ -130,8 +177,8 @@ const removeOrganizationCommand = new Command()
     .option("-f, --force", "Removes the organization even if projects are linked to it", false)
     .action(async (slug: string, options: {force: boolean}) => {
         const db = DbContext.get();
-        const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
-        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: organizations} = await organizationRepository.find();
         const organization = organizations.find(candidate => candidate.slug === slug);
@@ -162,10 +209,156 @@ const removeOrganizationCommand = new Command()
         console.log(chalk.cyan(`✔ - Organization "${organization.slug}" removed`));
     });
 
-export const organizationCommand = new Command()
+const ORGANIZATION_INPUT_COLUMNS = Object.keys(updateOrganizationInputSchema.shape);
+
+/**
+ * Projects an organization entity into the row shape of
+ * `updateOrganizationInputSchema`, for `export`/`apply` round-trips
+ * (ADR-0006 point 4): distinct from {@link toDisplayRow}, which is
+ * tailored for display, not re-ingestion.
+ * @param organization - The organization to project.
+ * @returns The displayable row, keyed by the input schema's fields.
+ */
+function toInputRow(organization: Organization): Record<string, unknown> {
+    return {
+        slug: organization.slug,
+        name: organization.name,
+    };
+}
+
+const exportOrganizationCommand = createCommand()
+    .name("export")
+    .description("Exports an organization to JSON or Markdown, to the standard output or a file")
+    .argument("<slug>", "Slug of the organization")
+    .option("--format <format>", "Output format: json or md (default: md)")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (slug: string, options: Omit<ListOptions, "filter">) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (resolved.format !== undefined && resolved.format !== "json" && resolved.format !== "md" && resolved.format !== "markdown") {
+            console.error(chalk.red(`Error: export only supports "json" or "md" formats, got "${resolved.format}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const format = resolved.format === "json" ? "json" : "md";
+
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+
+        const {data: organizations} = await organizationRepository.find();
+        const organization = organizations.find(candidate => candidate.slug === slug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const row = toInputRow(organization);
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), organization);
+
+        const content = format === "json"
+            ? JSON.stringify({...row, ...toAuditJson(organization, audit)}, null, 2)
+            : formatRows([row], ORGANIZATION_INPUT_COLUMNS, {format: "md"});
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(format === "json" ? content : renderForDisplay(content, "md"));
+    });
+
+const applyOrganizationCommand = createCommand()
+    .name("apply")
+    .description("Applies a JSON or Markdown file to an existing organization (never creates one)")
+    .argument("<file>", "Path to a JSON or Markdown file")
+    .action(async (file: string) => {
+        const filePath = resolvePath(file);
+
+        if (!existsSync(filePath)) {
+            console.error(chalk.red(`Error: no file found at "${filePath}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const extension = extname(filePath).toLowerCase();
+        const raw = await readFile(filePath, "utf-8");
+
+        let parsed: unknown;
+
+        if (extension === ".json") {
+            try {
+                parsed = JSON.parse(raw);
+            } catch (error) {
+                console.error(chalk.red(`Error: file "${filePath}" is not valid JSON: ${error instanceof Error ? error.message : String(error)}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else if (extension === ".md" || extension === ".markdown") {
+            try {
+                parsed = markdownTableToObject(raw, updateOrganizationInputSchema);
+            } catch (error) {
+                const message = error instanceof MarkdownTableError || error instanceof Error ? error.message : String(error);
+                console.error(chalk.red(`Error: file "${filePath}" is not a valid Markdown table: ${message}`));
+                process.exitCode = 1;
+                return;
+            }
+        } else {
+            console.error(chalk.red(`Error: file "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const result = updateOrganizationInputSchema.safeParse(parsed);
+
+        if (!result.success) {
+            console.error(chalk.red(`Error: invalid file "${filePath}": ${result.error.issues.map(issue => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (result.data.slug === undefined) {
+            console.error(chalk.red(`Error: file "${filePath}" must include a "slug" field to target an organization`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const db = DbContext.get();
+        const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+
+        const {data: organizations} = await organizationRepository.find();
+        const organization = organizations.find(candidate => candidate.slug === result.data.slug);
+
+        if (!organization) {
+            console.error(chalk.red(`Error: no organization found with slug "${result.data.slug}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const name = result.data.name ?? organization.name;
+
+        const updated = await organizationRepository.update(organization.id, {name});
+
+        await printMutationResult("update", countChangedFields(organization, {name}), () => showOrganizationDetail(updated, {}));
+    });
+
+export const organizationCommand = createCommand()
     .name("org")
     .description("Manages organizations")
     .addCommand(createOrganizationCommand)
     .addCommand(listOrganizationCommand)
     .addCommand(showOrganizationCommand)
-    .addCommand(removeOrganizationCommand);
+    .addCommand(removeOrganizationCommand)
+    .addCommand(exportOrganizationCommand)
+    .addCommand(applyOrganizationCommand);

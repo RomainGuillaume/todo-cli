@@ -5,4 +5,6 @@ export type Project = Entity & {
 	organizationId: Id;
 	name: string;
 	slug: string;
+	createdByUserId: Id | null;
+	updatedByUserId: Id | null;
 };

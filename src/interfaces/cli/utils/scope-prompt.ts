@@ -1,5 +1,6 @@
 import {select} from "@inquirer/prompts";
 import chalk from "chalk";
+import {grayHint} from "./prompt-style.js";
 import type {Id} from "../../../core/data/id.type.js";
 import type {OrganizationRepository} from "../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
 import type {ProjectRepository} from "../../../infrastructure/databases/sqlite/repositories/project.repository.js";
@@ -30,8 +31,8 @@ export async function promptForScope(
     const scopeKind = await select({
         message: `Attach ${resourceLabel} to an organization or a project?`,
         choices: [
-            {name: "Organization (usable by every project)", value: "organization"},
-            {name: "Project (usable by that project only)", value: "project"},
+            {name: `Organization ${grayHint("(usable by every project)")}`, value: "organization"},
+            {name: `Project ${grayHint("(usable by that project only)")}`, value: "project"},
         ],
     });
 
@@ -41,7 +42,7 @@ export async function promptForScope(
             : await select({
                 message: "Which organization?",
                 choices: organizations.map(candidate => ({
-                    name: `${candidate.name} (${candidate.slug})`,
+                    name: `${candidate.name} ${grayHint(`(${candidate.slug})`)}`,
                     value: candidate,
                 })),
             });
@@ -62,7 +63,7 @@ export async function promptForScope(
         : await select({
             message: "Which project?",
             choices: projects.map(candidate => ({
-                name: `${candidate.name} (${candidate.slug})`,
+                name: `${candidate.name} ${grayHint(`(${candidate.slug})`)}`,
                 value: candidate,
             })),
         });

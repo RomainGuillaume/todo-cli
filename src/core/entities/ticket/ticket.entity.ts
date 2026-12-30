@@ -9,4 +9,8 @@ export type Ticket = Entity & {
 	title: string;
 	content: string;
 	fields: TicketFieldValues;
+	/** Required field of the type without a value (ADR-0008), independent of the status. */
+	broken: boolean;
+	createdByUserId: Id | null;
+	updatedByUserId: Id | null;
 };

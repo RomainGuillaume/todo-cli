@@ -50,3 +50,23 @@ Phase 11.
 
 - Phase 3 implémente cette couche et ses tests.
 - Phase 11 (assistant `tea init`) s'appuie sur cette résolution pour détecter l'absence de configuration.
+
+## Addendum (Lot 6.1)
+
+Le Lot 6.1 ajoute une 5e couche, au-dessus de la configuration déjà résolue, propre au confort d'usage du CLI (pas
+une notion métier, cf. demande initiale) :
+
+- `currentProjectSlug` et `currentOrganizationSlug` (nullables), stockés dans le fichier de config **utilisateur**
+  (`~/.config/tea/config.json`) via `ConfigService`, modifiables par `tea config use --project <slug>`/
+  `--organization <slug>` (absence de valeur = aucune sélection).
+- `defaultOutputFormat` (`table`/`json`/`md`), même mécanisme, consulté uniquement par les commandes de listing
+  (`ls`/`list`/`all`) quand ni `--format`, ni `--json`, ni `--md` n'est fourni (ADR-0006 point 7 inchangé sinon :
+  priorité toujours à un format explicite sur la ligne de commande).
+- Sélectionner une organisation qui ne contient pas le projet actuellement sélectionné retire ce dernier (évite un
+  état persistant incohérent).
+- Un `--project <slug>` explicite sur une commande continue de primer pour cette seule invocation (déjà vrai avant
+  ce lot, cf. `resolveCurrentProject`), sans jamais réécrire la préférence persistée.
+- `tea config show` (déjà existant) affiche cet état résolu comme le reste de la configuration ; aucune nouvelle
+  commande de lecture dédiée n'est ajoutée pour ce seul besoin.
+
+Implémenté en Phases 38 à 41 (Lot 6.1).

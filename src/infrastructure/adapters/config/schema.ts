@@ -74,4 +74,8 @@ export const configSchema = z.object({
     dev: z.boolean().default(false),
     currentUserId: z.coerce.number().int().positive().optional(),
     ticketTypeTemplate: optionalNonEmptyString,
+    statusTemplate: optionalNonEmptyString,
+    currentProjectSlug: optionalNonEmptyString,
+    currentOrganizationSlug: optionalNonEmptyString,
+    defaultOutputFormat: z.enum(["table", "json", "md"]).optional(),
 });

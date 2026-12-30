@@ -1,10 +1,12 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from "vitest";
 import {TicketTypeRepository} from "./ticket-type.repository.js";
+import {UserRepository} from "./user.repository.js";
 import {OrganizationRepository} from "./organization.repository.js";
 import {ProjectRepository} from "./project.repository.js";
 import {DbSqliteClient} from "../db-sqlite-client.js";
 import {Logger} from "../../../adapters/logger/logger.js";
 import type {IDbPort} from "../../../../core/ports/database/db-port.interface.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {DbClientType} from "../../../../core/ports/database/db-client-type.enum.js";
 import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type.entity.js";
@@ -18,6 +20,8 @@ import {DeletionFailureException} from "../../../../core/errors/resource/deletio
 import {InvalidScopeException} from "../../../../core/errors/validation/invalid-scope.exception.js";
 import {ticketTypeTableName} from "../models/ticket-type/ticket-type.model.js";
 import type {TicketTypeModel} from "../models/ticket-type/ticket-type.model.js";
+
+const actingUser: ActingUserPort = {getCurrentUserId: () => null};
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -42,6 +46,8 @@ const expectedTicketType: TicketType = {
     projectId: null,
     createdAt: new Date(now),
     updatedAt: new Date(now),
+    createdByUserId: null,
+    updatedByUserId: null,
 };
 
 type Qb = {
@@ -100,7 +106,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const result = await repository.get(1);
 
             expect(result).toEqual(expectedTicketType);
@@ -115,7 +121,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(NotFoundException);
             expect(logger.debug).toHaveBeenCalledWith(
@@ -129,7 +135,7 @@ describe("TicketTypeRepository", () => {
             const error = new Error("db down");
             qb.first.mockRejectedValue(error);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
 
             await expect(repository.get(1)).rejects.toThrow(error);
             expect(logger.error).toHaveBeenCalledWith(
@@ -145,7 +151,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(modelRow());
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toEqual(expectedTicketType);
@@ -159,7 +165,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const result = await repository.findOne(1);
 
             expect(result).toBeNull();
@@ -171,7 +177,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.orderBy.mockResolvedValue([modelRow(), modelRow({id: 2})]);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const result = await repository.find();
 
             expect(result.data).toHaveLength(2);
@@ -188,7 +194,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: CreateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name", organizationId: 1};
             const result = await repository.create(input);
 
@@ -205,7 +211,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: CreateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name", organizationId: 1};
 
             await expect(repository.create(input)).rejects.toThrow(CreationFailureException);
@@ -216,7 +222,7 @@ describe("TicketTypeRepository", () => {
             const error = new Error("insert failed");
             qb.returning.mockRejectedValue(error);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: CreateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name", organizationId: 1};
 
             await expect(repository.create(input)).rejects.toThrow(error);
@@ -230,7 +236,7 @@ describe("TicketTypeRepository", () => {
         it("throws InvalidScopeException when neither organization nor project is provided", async () => {
             const {db} = makeMockDb();
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: CreateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name"};
 
             await expect(repository.create(input)).rejects.toThrow(InvalidScopeException);
@@ -239,7 +245,7 @@ describe("TicketTypeRepository", () => {
         it("throws InvalidScopeException when both organization and project are provided", async () => {
             const {db} = makeMockDb();
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: CreateTicketType = {
                 color: TicketTypeColorEnum.BLUE,
                 name: "name",
@@ -256,7 +262,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([modelRow()]);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: UpdateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name", organizationId: 1, projectId: null};
             const result = await repository.update(1, input);
 
@@ -273,7 +279,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.returning.mockResolvedValue([]);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: UpdateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name", organizationId: 1, projectId: null};
 
             await expect(repository.update(1, input)).rejects.toThrow(UpdateFailureException);
@@ -282,7 +288,7 @@ describe("TicketTypeRepository", () => {
         it("throws InvalidScopeException when neither organization nor project is provided", async () => {
             const {db} = makeMockDb();
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const input: UpdateTicketType = {color: TicketTypeColorEnum.BLUE, name: "name", organizationId: null, projectId: null};
 
             await expect(repository.update(1, input)).rejects.toThrow(InvalidScopeException);
@@ -295,7 +301,7 @@ describe("TicketTypeRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(1);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
             const result = await repository.delete(1);
 
             expect(result).toEqual(expectedTicketType);
@@ -311,7 +317,7 @@ describe("TicketTypeRepository", () => {
             qb.first.mockResolvedValue(modelRow());
             qb.del.mockResolvedValue(0);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(DeletionFailureException);
         });
@@ -320,7 +326,7 @@ describe("TicketTypeRepository", () => {
             const {db, qb} = makeMockDb();
             qb.first.mockResolvedValue(undefined);
 
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
 
             await expect(repository.delete(1)).rejects.toThrow(NotFoundException);
         });
@@ -338,10 +344,40 @@ describe("TicketTypeRepository", () => {
             await db.destroy();
         });
 
-        it("creates a ticket type attached to an organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+        it("audits the acting user on create and only rewrites updatedByUserId on update", async () => {
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new TicketTypeRepository(logger, db);
+                users = new UserRepository(logger, db, actingUser),
+                author = await users.create({organizationId: organization.id, name: "Alice"}),
+                editor = await users.create({organizationId: organization.id, name: "Bob"});
+            let currentUserId: number | null = author.id;
+            const repository = new TicketTypeRepository(logger, db, {getCurrentUserId: () => currentUserId});
+
+            const created = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id});
+            expect(created.createdByUserId).toBe(author.id);
+            expect(created.updatedByUserId).toBe(author.id);
+
+            currentUserId = editor.id;
+            const updated = await repository.update(created.id, {
+                name: "Bug", color: TicketTypeColorEnum.BLUE, organizationId: organization.id, projectId: null,
+            });
+            expect(updated.createdByUserId).toBe(author.id);
+            expect(updated.updatedByUserId).toBe(editor.id);
+        });
+
+        it("leaves the audit columns null when nobody is identified", async () => {
+            const organization = await new OrganizationRepository(logger, db, actingUser).create({name: "Acme"}),
+                repository = new TicketTypeRepository(logger, db, actingUser);
+
+            const created = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id});
+            expect(created.createdByUserId).toBeNull();
+            expect(created.updatedByUserId).toBeNull();
+        });
+
+        it("creates a ticket type attached to an organization", async () => {
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
+                organization = await organizationRepository.create({name: "Acme"}),
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             const created = await repository.create({
                 name: "Bug",
@@ -354,11 +390,11 @@ describe("TicketTypeRepository", () => {
         });
 
         it("creates a ticket type attached to a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             const created = await repository.create({
                 name: "Bug",
@@ -371,7 +407,7 @@ describe("TicketTypeRepository", () => {
         });
 
         it("rejects creating a ticket type attached to a non-existent organization", async () => {
-            const repository = new TicketTypeRepository(logger, db);
+            const repository = new TicketTypeRepository(logger, db, actingUser);
 
             await expect(
                 repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: 999}),
@@ -379,9 +415,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("deletes a ticket type when its organization is deleted (ON DELETE CASCADE)", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             const created = await repository.create({
                 name: "Bug",
@@ -395,9 +431,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("derives the slug from the name", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             const created = await repository.create({
                 name: "User Story",
@@ -409,9 +445,9 @@ describe("TicketTypeRepository", () => {
         });
 
         it("rejects two ticket types sharing the same slug within the same organization", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id});
 
@@ -421,11 +457,11 @@ describe("TicketTypeRepository", () => {
         });
 
         it("rejects two ticket types sharing the same slug within the same project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, projectId: project.id});
 
@@ -435,10 +471,10 @@ describe("TicketTypeRepository", () => {
         });
 
         it("allows two ticket types sharing the same slug in different organizations", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organizationA = await organizationRepository.create({name: "Acme"}),
                 organizationB = await organizationRepository.create({name: "Globex"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             const typeA = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organizationA.id}),
                 typeB = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organizationB.id});
@@ -448,11 +484,11 @@ describe("TicketTypeRepository", () => {
         });
 
         it("allows two ticket types sharing the same slug between an organization and a project", async () => {
-            const organizationRepository = new OrganizationRepository(logger, db),
+            const organizationRepository = new OrganizationRepository(logger, db, actingUser),
                 organization = await organizationRepository.create({name: "Acme"}),
-                projectRepository = new ProjectRepository(logger, db),
+                projectRepository = new ProjectRepository(logger, db, actingUser),
                 project = await projectRepository.create({organizationId: organization.id, name: "Website"}),
-                repository = new TicketTypeRepository(logger, db);
+                repository = new TicketTypeRepository(logger, db, actingUser);
 
             const typeA = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id}),
                 typeB = await repository.create({name: "Bug", color: TicketTypeColorEnum.RED, projectId: project.id});

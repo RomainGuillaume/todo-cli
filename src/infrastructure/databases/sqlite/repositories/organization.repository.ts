@@ -5,6 +5,7 @@ import type {Organization} from "../../../../core/entities/organization/organiza
 import type {OrganizationQuery} from "../../../../core/entities/organization/organization.query.js";
 import type {OrganizationRepositoryPort} from "../../../../core/ports/repositories/organization.repository.port.js";
 import type {UpdateOrganization} from "../../../../core/entities/organization/update/update-organization.entity.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
@@ -31,10 +32,12 @@ export class OrganizationRepository implements OrganizationRepositoryPort {
     /**
      * @param logger - Logger used to debug repository operations.
      * @param db - Database port used to execute queries.
+     * @param actingUser - Port resolving who acts, used to audit creations and updates.
      */
     public constructor(
         private readonly logger: ILoggerPort,
-        private readonly db: Pick<IDbPort, "getClient">
+        private readonly db: Pick<IDbPort, "getClient">,
+        private readonly actingUser: ActingUserPort
     ) {
     }
 
@@ -149,7 +152,7 @@ export class OrganizationRepository implements OrganizationRepositoryPort {
 
         try {
             const [row] = await this.db.getClient()(organizationTableName)
-                .insert(createOrganizationToPersistent(value))
+                .insert(createOrganizationToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
@@ -193,7 +196,7 @@ export class OrganizationRepository implements OrganizationRepositoryPort {
         try {
             const [row] = await this.db.getClient()(organizationTableName)
                 .where({id})
-                .update(updateOrganizationToPersistent(value))
+                .update(updateOrganizationToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {

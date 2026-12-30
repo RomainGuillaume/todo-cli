@@ -1,6 +1,6 @@
 # Phase 25 — `ticket add`/`update` : mécanisme d'input + children
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-25.md`
 
@@ -39,13 +39,13 @@ n'importe quel type de ticket) à la création comme à la mise à jour.
 | 3 | Brancher `resolveInput` sur `createTicketCommand`/`updateTicketCommand`, garder le flux interactif existant comme mode par défaut, ajouter la boucle d'ajout de children en interactif | `ticket.command.ts` | Exécution manuelle |
 
 ## Critères d'acceptation
-- [ ] `tea ticket add` (sans argument) propose, après les champs habituels, d'ajouter des children (relation +
+- [x] `tea ticket add` (sans argument) propose, après les champs habituels, d'ajouter des children (relation +
   ticket), répétable, puis crée le ticket avec ses relations.
-- [ ] `tea ticket add '{"...": "..."}'` avec un JSON valide crée le ticket sans prompt, children compris si
+- [x] `tea ticket add '{"...": "..."}'` avec un JSON valide crée le ticket sans prompt, children compris si
   fournis.
-- [ ] `tea ticket update <id> fichier.json` applique les changements du fichier, y compris l'ajout de children,
+- [x] `tea ticket update <id> fichier.json` applique les changements du fichier, y compris l'ajout de children,
   sans prompt.
-- [ ] Un JSON invalide ou un champ manquant obligatoire renvoie une erreur détaillée et ne modifie rien.
+- [x] Un JSON invalide ou un champ manquant obligatoire renvoie une erreur détaillée et ne modifie rien.
 
 ## Vérification
     npm test

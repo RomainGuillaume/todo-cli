@@ -104,7 +104,7 @@ export class TicketFieldRepository implements TicketFieldRepositoryPort {
     }
 
     /**
-     * Retrieves all ticket fields ordered by name.
+     * Retrieves all ticket fields in declaration order (ascending id).
      *
      * @param queries - Optional query filters (currently not applied).
      * @returns The paginated list of ticket fields.
@@ -113,7 +113,7 @@ export class TicketFieldRepository implements TicketFieldRepositoryPort {
         this.logger.debug(`Finding ${ticketFieldTableName}`, {table: ticketFieldTableName, queries});
 
         try {
-            const rows = await this.db.getClient()(ticketFieldTableName).orderBy("name", "desc"),
+            const rows = await this.db.getClient()(ticketFieldTableName).orderBy("id", "asc"),
                 data = rows.map((row: any) => persistentToTicketField(row));
 
             this.logger.debug(`Found ${ticketFieldTableName}`, {table: ticketFieldTableName, count: data.length});

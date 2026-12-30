@@ -1,6 +1,6 @@
 # Phase 21 — Renommage du fichier de config projet `.tea.json` → `teapot.json`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** refacto
 **Niveau :** simple · **Rapport :** `../reports/phase-21.md`
 
@@ -30,9 +30,9 @@ repo, à la place de `.tea.json`. Rien d'autre ne change (cf. addendum ADR-0001)
 | 2 | Mettre à jour les tests et toute mention de `.tea.json` | `config.service.spec.ts`, README/exemples le cas échéant | Tests verts |
 
 ## Critères d'acceptation
-- [ ] Sans `TEA_FILE`, `getProjectConfigPath()` retourne `<cwd>/teapot.json`.
-- [ ] `tea init` (scope projet) écrit dans `./teapot.json` ; les commandes suivantes le relisent correctement.
-- [ ] Aucune référence restante à `.tea.json` dans le code ou la documentation (hors mention historique dans les
+- [x] Sans `TEA_FILE`, `getProjectConfigPath()` retourne `<cwd>/teapot.json`.
+- [x] `tea init` (scope projet) écrit dans `./teapot.json` ; les commandes suivantes le relisent correctement.
+- [x] Aucune référence restante à `.tea.json` dans le code ou la documentation (hors mention historique dans les
   ADR, qui ne doit pas être modifiée).
 
 ## Vérification

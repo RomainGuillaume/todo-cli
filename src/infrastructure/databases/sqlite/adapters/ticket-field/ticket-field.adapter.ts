@@ -18,7 +18,7 @@ export const createTicketFieldToPersistent = (value: CreateTicketField): TicketF
 export const updateTicketFieldToPersistent = (value: UpdateTicketField): TicketFieldModel => {
 	return {
 		type: value.type,
-		name: sanitizeStringAdvanced(value.label),
+		name: value.name,
 		label: value.label,
 		required: value.required,
 		content: JSON.stringify(value.content ?? { _value: null }),

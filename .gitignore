@@ -145,7 +145,8 @@ dist/
 
 # Ai
 .opencode
-.github
+.github/*
+!.github/workflows/
 .claude
 
 .tea

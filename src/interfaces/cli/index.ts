@@ -1,5 +1,6 @@
-import {Command} from "commander";
+import type {Command} from "commander";
 import pkg from "../../../package.json" with {type: "json"};
+import {createCommand} from "./utils/command-factory.js";
 import {versionCommand} from "./commands/version/version.command";
 import {ticketTypeCommand} from "./commands/ticket-type/ticket-type.command";
 import {organizationCommand} from "./commands/organization/organization.command";
@@ -11,7 +12,11 @@ import {
     listTicketCommand,
     showTicketCommand,
     updateTicketCommand,
+    exportTicketCommand,
+    applyTicketCommand,
 } from "./commands/ticket/ticket.command";
+import {ticketFieldValueCommand} from "./commands/ticket-field-value/ticket-field-value.command";
+import {ticketRelationCommand} from "./commands/ticket-relation/ticket-relation.command";
 import {configCommand} from "./commands/config/config.command";
 import {initCommand} from "./commands/init/init.command.js";
 import {installDbReadyHook} from "./hooks/db-ready.hook.js";
@@ -23,7 +28,7 @@ import {DbContext} from "../../infrastructure/databases/db-context.js";
  * @returns The parsed Commander program.
  */
 export const initializeCli = async (): Promise<Command> => {
-    const program = new Command()
+    const program = createCommand()
         .name("tea")
         .version(pkg.version)
         .description(pkg.description)
@@ -36,8 +41,12 @@ export const initializeCli = async (): Promise<Command> => {
         .addCommand(listTicketCommand)
         .addCommand(showTicketCommand)
         .addCommand(updateTicketCommand)
+        .addCommand(exportTicketCommand)
+        .addCommand(applyTicketCommand)
+        .addCommand(ticketFieldValueCommand)
+        .addCommand(ticketRelationCommand)
         .addCommand(withoutDatabase(versionCommand))
-        .addCommand(withoutDatabase(configCommand))
+        .addCommand(configCommand)
         .addCommand(initCommand);
 
     installDbReadyHook(program);

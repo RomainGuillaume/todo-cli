@@ -1,6 +1,6 @@
 # Phase 31 — Totaux des champs de type liste dans les commandes de listing
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-31.md`
 
@@ -39,10 +39,10 @@ au format shell `(5 children; 15 fields;)`, plutôt que par son contenu complet.
 | 3 | Reformater la colonne `fields` de `tea type ls` avec `formatListTotals` | `ticket-type.command.ts` | Tests verts |
 
 ## Critères d'acceptation
-- [ ] `tea ticket ls` affiche une colonne `children` au format `(3 children;)` (ou `(0 children;)` si aucun).
-- [ ] `tea type ls` affiche sa colonne `fields` au format `(15 fields;)` au lieu de `"15 fields"`.
-- [ ] `formatListTotals([])` et les cas à une seule entrée sont couverts par un test unitaire.
-- [ ] Le total reste correct après filtrage (`--filter`) : il porte sur chaque ticket/type affiché, pas sur
+- [x] `tea ticket ls` affiche une colonne `children` au format `(3 children;)` (ou `(0 children;)` si aucun).
+- [x] `tea type ls` affiche sa colonne `fields` au format `(15 fields;)` au lieu de `"15 fields"`.
+- [x] `formatListTotals([])` et les cas à une seule entrée sont couverts par un test unitaire.
+- [x] Le total reste correct après filtrage (`--filter`) : il porte sur chaque ticket/type affiché, pas sur
   l'ensemble non filtré.
 
 ## Vérification

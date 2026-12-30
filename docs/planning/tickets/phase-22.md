@@ -1,6 +1,6 @@
 # Phase 22 — Templates de statuts à l'initialisation
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-22.md`
 
@@ -37,9 +37,9 @@ de template de statuts (`default`/`light`/`jira`) et crée les statuts correspon
 | 3 | Ajouter la question "quel template de statuts ?" et appliquer le catalogue choisi dans `runInitWizard` | `init.command.ts` | Exécution manuelle de `tea init` |
 
 ## Critères d'acceptation
-- [ ] `tea init` pose la question du template de statuts après (ou indépendamment de) celle des types de ticket.
-- [ ] `default` ne crée aucun statut ; `light` en crée 4 ; `jira` en crée 6, visibles via `tea status ls`.
-- [ ] Le template choisi est persisté en config (comme `ticketTypeTemplate`).
+- [x] `tea init` pose la question du template de statuts après (ou indépendamment de) celle des types de ticket.
+- [x] `default` ne crée aucun statut ; `light` en crée 4 ; `jira` en crée 6, visibles via `tea status ls`.
+- [x] Le template choisi est persisté en config (comme `ticketTypeTemplate`).
 
 ## Vérification
     npm test
