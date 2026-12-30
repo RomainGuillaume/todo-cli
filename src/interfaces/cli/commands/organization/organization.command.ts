@@ -7,7 +7,7 @@ import {OrganizationRepository} from "../../../../infrastructure/databases/sqlit
 import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
 import {CreateOrganizationUseCase} from "../../../../application/use-cases/organization/create-organization.use-case.js";
 import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
-import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 
@@ -15,6 +15,8 @@ const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
 
 type ListOptions = {
     format?: OutputFormat;
+    json?: boolean;
+    md?: boolean;
     output?: string;
     filter?: string;
 };
@@ -40,6 +42,14 @@ function toDisplayRow(organization: Organization): Record<string, unknown> {
  * @param options - Rendering options (format, output file, filter).
  */
 async function renderOrganizations(organizations: Organization[], options: ListOptions): Promise<void> {
+    const resolved = resolveOutputFormat(options);
+
+    if (!resolved.ok) {
+        console.error(chalk.red(`Error: ${resolved.error}`));
+        process.exitCode = 1;
+        return;
+    }
+
     let rows = organizations.map(toDisplayRow);
 
     if (options.filter) {
@@ -54,7 +64,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, ORGANIZATION_COLUMNS, {format: options.format});
+    const content = formatRows(rows, ORGANIZATION_COLUMNS, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -62,7 +72,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         return;
     }
 
-    console.log(content);
+    console.log(renderForDisplay(content, resolved.format));
 }
 
 const createOrganizationCommand = new Command()
@@ -88,6 +98,8 @@ const listOrganizationCommand = new Command()
     .aliases(["all", "list"])
     .description("Lists organizations")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Acme\"")
     .action(async (options: ListOptions) => {
@@ -105,6 +117,8 @@ const showOrganizationCommand = new Command()
     .description("Shows an organization's details")
     .argument("<slug>", "Slug of the organization")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter">) => {
         const db = DbContext.get();

@@ -13,7 +13,7 @@ import {
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
 import {resolveCurrentProject} from "../../utils/current-project.js";
-import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import type {Id} from "../../../../core/data/id.type.js";
@@ -43,6 +43,8 @@ const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt"];
 
 type ListOptions = {
     format?: OutputFormat;
+    json?: boolean;
+    md?: boolean;
     output?: string;
     filter?: string;
     project?: string;
@@ -50,6 +52,8 @@ type ListOptions = {
 
 type ShowOptions = {
     format?: OutputFormat;
+    json?: boolean;
+    md?: boolean;
     output?: string;
     project?: string;
 };
@@ -98,6 +102,14 @@ function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[]): 
  * @param options - Rendering options (format, output file, filter).
  */
 async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions): Promise<void> {
+    const resolved = resolveOutputFormat(options);
+
+    if (!resolved.ok) {
+        console.error(chalk.red(`Error: ${resolved.error}`));
+        process.exitCode = 1;
+        return;
+    }
+
     let filteredRows = rows;
 
     if (options.filter) {
@@ -112,7 +124,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
         filteredRows = applyFilters(filteredRows, parsed.filters);
     }
 
-    const content = formatRows(filteredRows, columns, {format: options.format});
+    const content = formatRows(filteredRows, columns, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -120,7 +132,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
         return;
     }
 
-    console.log(content);
+    console.log(renderForDisplay(content, resolved.format));
 }
 
 /**
@@ -273,6 +285,8 @@ export const listTicketCommand = new Command()
     .argument("[types]", "Comma-separated list of ticket type slugs to filter by, e.g. \"epic,us\"")
     .option("--project <slug>", "Slug of the project to list tickets from")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"title=Bug\"")
     .action(async (types: string | undefined, options: ListOptions) => {
@@ -311,8 +325,18 @@ export const showTicketCommand = new Command()
     .description("Affiche le détail d'un ticket")
     .argument("<id>", "Identifier of the ticket")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (id: string, options: ShowOptions) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const ticketRepository = new TicketRepository(new Logger("repository"), db);
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
@@ -334,7 +358,7 @@ export const showTicketCommand = new Command()
             ticketRepository.listChildren(ticket.id),
         ]);
 
-        if (options.format === "markdown" || options.format === "md") {
+        if (resolved.format === "markdown" || resolved.format === "md") {
             const content = renderTicketMarkdown(
                 ticket,
                 type ?? undefined,
@@ -349,7 +373,7 @@ export const showTicketCommand = new Command()
                 return;
             }
 
-            console.log(content);
+            console.log(renderForDisplay(content, resolved.format));
             return;
         }
 
@@ -363,7 +387,7 @@ export const showTicketCommand = new Command()
             children: children.map(child => `${child.relationName}:${child.ticket.id}`).join(", "),
         };
 
-        await renderRows([row], Object.keys(row), {format: options.format, output: options.output});
+        await renderRows([row], Object.keys(row), {format: resolved.format, output: options.output});
     });
 
 export const updateTicketCommand = new Command()

@@ -7,7 +7,7 @@ import {OrganizationRepository} from "../../../../infrastructure/databases/sqlit
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {CreateUserUseCase} from "../../../../application/use-cases/user/create-user.use-case.js";
 import type {User} from "../../../../core/entities/user/user.entity.js";
-import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 
@@ -15,6 +15,8 @@ const USER_COLUMNS = ["id", "organizationId", "name", "createdAt"];
 
 type ListOptions = {
     format?: OutputFormat;
+    json?: boolean;
+    md?: boolean;
     output?: string;
     filter?: string;
 };
@@ -40,6 +42,14 @@ function toDisplayRow(user: User): Record<string, unknown> {
  * @param options - Rendering options (format, output file, filter).
  */
 async function renderUsers(users: User[], options: ListOptions): Promise<void> {
+    const resolved = resolveOutputFormat(options);
+
+    if (!resolved.ok) {
+        console.error(chalk.red(`Error: ${resolved.error}`));
+        process.exitCode = 1;
+        return;
+    }
+
     let rows = users.map(toDisplayRow);
 
     if (options.filter) {
@@ -54,7 +64,7 @@ async function renderUsers(users: User[], options: ListOptions): Promise<void> {
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, USER_COLUMNS, {format: options.format});
+    const content = formatRows(rows, USER_COLUMNS, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -62,7 +72,7 @@ async function renderUsers(users: User[], options: ListOptions): Promise<void> {
         return;
     }
 
-    console.log(content);
+    console.log(renderForDisplay(content, resolved.format));
 }
 
 /**
@@ -153,6 +163,8 @@ const listUserCommand = new Command()
     .aliases(["all", "list"])
     .description("Lists users")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Maxwell\"")
     .action(async (options: ListOptions) => {
@@ -170,6 +182,8 @@ const showUserCommand = new Command()
     .description("Shows a user's details")
     .argument("<idOrName>", "Id or name of the user")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (idOrName: string, options: Omit<ListOptions, "filter">) => {
         const db = DbContext.get();

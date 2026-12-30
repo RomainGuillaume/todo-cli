@@ -1,6 +1,11 @@
 import {writeFile} from "node:fs/promises";
+import {Marked} from "marked";
+import {markedTerminal} from "marked-terminal";
 
 export type OutputFormat = "table" | "json" | "markdown" | "md";
+
+const terminalMarked = new Marked();
+terminalMarked.use(markedTerminal() as Parameters<Marked["use"]>[0]);
 
 export type FormatRowsOptions = {
 	format?: OutputFormat;
@@ -92,4 +97,60 @@ export function formatRows(
  */
 export async function writeOutput(content: string, filePath: string): Promise<void> {
 	await writeFile(filePath, content, "utf-8");
+}
+
+/**
+ * Renders already-formatted content for display in a terminal: Markdown
+ * content is styled (bold, bullet lists, etc., via `marked`/`marked-terminal`),
+ * every other format is returned unchanged. Only meant for content printed to
+ * the standard output — content written to a file (`--output`) must stay the
+ * raw, unstyled Markdown produced by {@link formatRows}, both to stay readable
+ * outside a terminal and to remain parseable by `apply` (ADR-0006).
+ * @param content - The content to render, as produced by {@link formatRows} or a dedicated renderer (e.g. `renderTicketMarkdown`).
+ * @param format - The format the content was rendered in.
+ * @returns The content, styled for terminal display when it is Markdown.
+ */
+export function renderForDisplay(content: string, format?: OutputFormat): string {
+	if (format !== "markdown" && format !== "md") {
+		return content;
+	}
+
+	return (terminalMarked.parse(content, {async: false}) as string).trimEnd();
+}
+
+export type FormatOptions = {
+	format?: string;
+	json?: boolean;
+	md?: boolean;
+};
+
+/**
+ * Resolves the effective output format from `--format`, `--json` and `--md`,
+ * the three ways of requesting a format (ADR-0006 point 7): `--json`/`--md`
+ * are shorthands for `--format json`/`--format md`. Combining `--format`
+ * with a shorthand, or both shorthands together, is an explicit error
+ * rather than a silent priority.
+ * @param options - The raw command options.
+ * @returns The resolved format (possibly `undefined`, meaning the command's default), or an error message.
+ */
+export function resolveOutputFormat(options: FormatOptions): {ok: true; format?: OutputFormat} | {ok: false; error: string} {
+	const provided = [
+		options.format ? `--format ${options.format}` : null,
+		options.json ? "--json" : null,
+		options.md ? "--md" : null,
+	].filter((value): value is string => value !== null);
+
+	if (provided.length > 1) {
+		return {ok: false, error: `Use only one of ${provided.join(", ")}, not several at once`};
+	}
+
+	if (options.json) {
+		return {ok: true, format: "json"};
+	}
+
+	if (options.md) {
+		return {ok: true, format: "md"};
+	}
+
+	return {ok: true, format: options.format as OutputFormat | undefined};
 }

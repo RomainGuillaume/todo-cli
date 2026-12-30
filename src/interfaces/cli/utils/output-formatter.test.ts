@@ -2,7 +2,7 @@ import {describe, it, expect, afterEach} from "vitest";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {formatRows, writeOutput} from "./output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat} from "./output-formatter.js";
 
 const rows = [
 	{slug: "epic", name: "Epic", fields: 3},
@@ -54,6 +54,56 @@ describe("formatRows", () => {
 	it("handles an empty list of rows without throwing", () => {
 		expect(() => formatRows([], columns)).not.toThrow();
 		expect(JSON.parse(formatRows([], columns, {format: "json"}))).toEqual([]);
+	});
+});
+
+describe("renderForDisplay", () => {
+	it("leaves table and json content unchanged", () => {
+		const table = formatRows(rows, columns);
+		const json = formatRows(rows, columns, {format: "json"});
+
+		expect(renderForDisplay(table, "table")).toBe(table);
+		expect(renderForDisplay(json, "json")).toBe(json);
+		expect(renderForDisplay(table, undefined)).toBe(table);
+	});
+
+	it("styles markdown content for the terminal instead of returning it raw", () => {
+		const markdown = formatRows(rows, columns, {format: "markdown"});
+
+		const styled = renderForDisplay(markdown, "markdown");
+
+		expect(styled).not.toBe(markdown);
+		expect(styled).toContain("epic");
+	});
+
+	it("styles the \"md\" alias the same way as \"markdown\"", () => {
+		const markdown = formatRows(rows, columns, {format: "md"});
+
+		expect(renderForDisplay(markdown, "md")).toBe(renderForDisplay(markdown, "markdown"));
+	});
+});
+
+describe("resolveOutputFormat", () => {
+	it("returns the format as-is when a single source is given", () => {
+		expect(resolveOutputFormat({format: "json"})).toEqual({ok: true, format: "json"});
+		expect(resolveOutputFormat({json: true})).toEqual({ok: true, format: "json"});
+		expect(resolveOutputFormat({md: true})).toEqual({ok: true, format: "md"});
+	});
+
+	it("returns an undefined format when nothing is given", () => {
+		expect(resolveOutputFormat({})).toEqual({ok: true, format: undefined});
+	});
+
+	it("rejects combining --format with a shorthand", () => {
+		const result = resolveOutputFormat({format: "json", md: true});
+
+		expect(result.ok).toBe(false);
+	});
+
+	it("rejects combining --json and --md", () => {
+		const result = resolveOutputFormat({json: true, md: true});
+
+		expect(result.ok).toBe(false);
 	});
 });
 

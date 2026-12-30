@@ -12,7 +12,7 @@ import type {Id} from "../../../../core/data/id.type.js";
 import type {Status} from "../../../../core/entities/status/status.entity.js";
 import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
 import type {Project} from "../../../../core/entities/project/project.entity.js";
-import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 
@@ -21,6 +21,8 @@ const STATUS_DETAIL_COLUMNS = [...STATUS_COLUMNS, "scope"];
 
 type ListOptions = {
     format?: OutputFormat;
+    json?: boolean;
+    md?: boolean;
     output?: string;
     filter?: string;
 };
@@ -84,6 +86,14 @@ function toDetailRow(status: Status, organizations: Organization[], projects: Pr
  * @param options - Rendering options (format, output file, filter).
  */
 async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions): Promise<void> {
+    const resolved = resolveOutputFormat(options);
+
+    if (!resolved.ok) {
+        console.error(chalk.red(`Error: ${resolved.error}`));
+        process.exitCode = 1;
+        return;
+    }
+
     let filteredRows = rows;
 
     if (options.filter) {
@@ -98,7 +108,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
         filteredRows = applyFilters(filteredRows, parsed.filters);
     }
 
-    const content = formatRows(filteredRows, columns, {format: options.format});
+    const content = formatRows(filteredRows, columns, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -106,7 +116,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
         return;
     }
 
-    console.log(content);
+    console.log(renderForDisplay(content, resolved.format));
 }
 
 /**
@@ -235,6 +245,8 @@ const listStatusCommand = new Command()
     .aliases(["all", "list"])
     .description("Liste les status")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Done\"")
     .action(async (options: ListOptions) => {
@@ -254,6 +266,8 @@ const showStatusCommand = new Command()
     .option("--organization <slug>", "Disambiguates the status by its organization's slug")
     .option("--project <slug>", "Disambiguates the status by its project's slug")
     .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter"> & ScopeDisambiguationOptions) => {
         const db = DbContext.get();
