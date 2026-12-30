@@ -1,6 +1,6 @@
 # Phase 23 — Mécanisme générique d'input (interactif / JSON / fichier)
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-23.md`
 
@@ -39,11 +39,11 @@ existante (cf. Phases 25 à 29).
 | 3 | Utilitaire `resolveInput(arg, schema, { mode: "create" \| "update" })` implémentant la résolution des 3 modes + erreurs détaillées | `src/interfaces/cli/utils/resolve-input.ts` (+ `.test.ts`) | Tests verts |
 
 ## Critères d'acceptation
-- [ ] Sans argument, `resolveInput` signale le mode interactif (aucune validation, laisse l'appelant faire ses
+- [x] Sans argument, `resolveInput` signale le mode interactif (aucune validation, laisse l'appelant faire ses
   prompts).
-- [ ] Avec un JSON valide mais ne correspondant pas au schéma, l'erreur détaillée liste les champs en cause.
-- [ ] Avec un chemin de fichier `.json` ou `.md` existant, le contenu est lu, parsé selon l'extension, et validé.
-- [ ] Avec un argument qui n'est ni un JSON valide ni un fichier existant, l'erreur mentionne les deux tentatives
+- [x] Avec un JSON valide mais ne correspondant pas au schéma, l'erreur détaillée liste les champs en cause.
+- [x] Avec un chemin de fichier `.json` ou `.md` existant, le contenu est lu, parsé selon l'extension, et validé.
+- [x] Avec un argument qui n'est ni un JSON valide ni un fichier existant, l'erreur mentionne les deux tentatives
   et pourquoi elles ont échoué.
 
 ## Vérification
