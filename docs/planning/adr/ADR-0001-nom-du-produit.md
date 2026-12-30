@@ -41,3 +41,12 @@ seulement la commande shell.
 - Tous les tickets suivants qui mentionnent encore `todo`, `todo-cli`, `TODO_CLI_*` ou `TODO_FILE` dans leurs
   exemples de commandes doivent être lus en substituant mentalement `tea`/`TEA_*`/`TEA_FILE` ; ils seront corrigés
   au fil de l'eau au moment de leur développement plutôt que réécrits tous en masse ici.
+
+## Addendum (Lot 6)
+
+Le besoin du Lot 6 demande de renommer spécifiquement le fichier de config **projet** : `.tea.json` → `teapot.json`
+(sans le point initial, donc plus un dotfile). Ce changement est **limité à ce seul fichier** : la commande `tea`,
+le paquet `teapot`, le préfixe d'environnement `TEA_*`/`TEA_FILE`, et les répertoires `~/.config/tea`/
+`~/.local/share/tea` ne sont pas concernés et restent tels que décidés ci-dessus. Remplacement net, sans
+rétrocompatibilité (même logique qu'au Point ci-dessus : pas d'utilisateurs en production). Implémenté en
+Phase 21 (Lot 6).
