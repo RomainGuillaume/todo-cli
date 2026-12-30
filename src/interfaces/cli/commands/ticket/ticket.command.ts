@@ -1,6 +1,9 @@
 import {Command} from "commander";
 import {select, input, confirm} from "@inquirer/prompts";
 import chalk from "chalk";
+import {existsSync} from "node:fs";
+import {readFile} from "node:fs/promises";
+import {extname, resolve as resolvePath} from "node:path";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
@@ -29,6 +32,7 @@ import type {UpdateTicket} from "../../../../core/entities/ticket/update/update-
 import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
 import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
 import {createTicketInputSchema, updateTicketInputSchema} from "../../../../core/entities/ticket/ticket.input-schema.js";
+import {parseTicketMarkdown, TicketMarkdownError} from "../../utils/ticket-markdown.js";
 
 const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.RED]: "🟥",
@@ -150,7 +154,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
  * @param children - The ticket's children, grouped by relation name.
  * @returns The Markdown document.
  */
-function renderTicketMarkdown(
+export function renderTicketMarkdown(
     ticket: Ticket,
     type: TicketType | undefined,
     status: Status | undefined,
@@ -623,6 +627,279 @@ export const updateTicketCommand = new Command()
         const updated = await updateTicket.execute(ticket.id, patch);
 
         console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated`));
+    });
+
+/**
+ * Finds a status visible from a ticket's project by matching its slug or
+ * its name against a human-readable text (used to resolve the `Status` row
+ * of a Markdown export, ADR-0006 point 4: resolved by slug, not by id).
+ * @param statuses - The statuses to search through.
+ * @param text - The slug or name to match.
+ * @returns The matching status, if any.
+ */
+function findStatusByText(statuses: Status[], text: string): Status | undefined {
+    return statuses.find(candidate => candidate.slug === text || candidate.name === text);
+}
+
+/**
+ * Filters out children that are already linked to a ticket, so that
+ * re-applying an unmodified export (round-trip) is idempotent instead of
+ * failing on a duplicate relation.
+ * @param ticketRepository - Repository used to list the ticket's existing children.
+ * @param ticketId - Identifier of the ticket the children would be attached to.
+ * @param children - The candidate children to attach.
+ * @returns Only the children not already linked under the same relation.
+ */
+async function filterUnlinkedChildren(
+    ticketRepository: TicketRepository,
+    ticketId: Id,
+    children: CreateTicketChild[],
+): Promise<CreateTicketChild[]> {
+    const existingChildren = await ticketRepository.listChildren(ticketId);
+
+    return children.filter(child => !existingChildren.some(
+        existing => existing.relationName === child.relationName && existing.ticket.id === child.childTicketId,
+    ));
+}
+
+export const exportTicketCommand = new Command()
+    .name("export")
+    .description("Exports a ticket to JSON or Markdown, to the standard output or a file")
+    .argument("<id>", "Identifier of the ticket")
+    .option("--format <format>", "Output format: json or md (default: md)")
+    .option("--json", "Shorthand for --format json")
+    .option("--md", "Shorthand for --format md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (id: string, options: ShowOptions) => {
+        const resolved = resolveOutputFormat(options);
+
+        if (!resolved.ok) {
+            console.error(chalk.red(`Error: ${resolved.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (resolved.format !== undefined && resolved.format !== "json" && resolved.format !== "md" && resolved.format !== "markdown") {
+            console.error(chalk.red(`Error: export only supports "json" or "md" formats, got "${resolved.format}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const format = resolved.format === "json" ? "json" : "md";
+
+        const db = DbContext.get();
+        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const ticket = await ticketRepository.findOne(Number(id));
+
+        if (!ticket) {
+            console.error(chalk.red(`Error: no ticket found with id "${id}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const [type, status, {data: fields}, children] = await Promise.all([
+            ticketTypeRepository.findOne(ticket.ticketTypeId),
+            statusRepository.findOne(ticket.statusId),
+            ticketFieldRepository.find(),
+            ticketRepository.listChildren(ticket.id),
+        ]);
+
+        const content = format === "json"
+            ? JSON.stringify({
+                id: ticket.id,
+                title: ticket.title,
+                status: status?.slug,
+                content: ticket.content,
+                fields: ticket.fields,
+                children: children.map(child => ({relationName: child.relationName, childTicketId: child.ticket.id})),
+            }, null, 2)
+            : renderTicketMarkdown(
+                ticket,
+                type ?? undefined,
+                status ?? undefined,
+                fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
+                children,
+            );
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(format === "json" ? content : renderForDisplay(content, "md"));
+    });
+
+export const applyTicketCommand = new Command()
+    .name("apply")
+    .description("Applies a JSON or Markdown file to an existing ticket (never creates one)")
+    .argument("<file>", "Path to a JSON or Markdown file")
+    .action(async (file: string) => {
+        const filePath = resolvePath(file);
+
+        if (!existsSync(filePath)) {
+            console.error(chalk.red(`Error: no file found at "${filePath}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const extension = extname(filePath).toLowerCase();
+        const raw = await readFile(filePath, "utf-8");
+
+        const db = DbContext.get();
+        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+        const updateTicket = new UpdateTicketUseCase(ticketRepository);
+
+        const patch: UpdateTicket = {};
+        let ticketId: number;
+
+        if (extension === ".json") {
+            let parsed: unknown;
+
+            try {
+                parsed = JSON.parse(raw);
+            } catch (error) {
+                console.error(chalk.red(`Error: file "${filePath}" is not valid JSON: ${error instanceof Error ? error.message : String(error)}`));
+                process.exitCode = 1;
+                return;
+            }
+
+            const result = updateTicketInputSchema.safeParse(parsed);
+
+            if (!result.success) {
+                console.error(chalk.red(`Error: invalid JSON file "${filePath}": ${result.error.issues.map(issue => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`));
+                process.exitCode = 1;
+                return;
+            }
+
+            if (result.data.id === undefined) {
+                console.error(chalk.red(`Error: file "${filePath}" must include an "id" field to target a ticket`));
+                process.exitCode = 1;
+                return;
+            }
+
+            ticketId = result.data.id;
+
+            if (result.data.title !== undefined) {
+                patch.title = result.data.title;
+            }
+            if (result.data.content !== undefined) {
+                patch.content = result.data.content;
+            }
+            if (result.data.fields !== undefined) {
+                patch.fields = result.data.fields as TicketFieldValues;
+            }
+
+            const ticket = await ticketRepository.findOne(ticketId);
+
+            if (!ticket) {
+                console.error(chalk.red(`Error: no ticket found with id "${ticketId}"`));
+                process.exitCode = 1;
+                return;
+            }
+
+            if (result.data.children !== undefined && result.data.children.length > 0) {
+                patch.children = await filterUnlinkedChildren(ticketRepository, ticket.id, result.data.children);
+            }
+
+            if (result.data.status !== undefined) {
+                const project = await projectRepository.get(ticket.projectId);
+                const {data: allStatuses} = await statusRepository.find();
+                const status = allStatuses.filter(candidate => isVisibleFromProject(candidate, project))
+                    .find(candidate => candidate.slug === result.data.status);
+
+                if (!status) {
+                    console.error(chalk.red(`Error: no status found with slug "${result.data.status}" visible from project "${project.slug}"`));
+                    process.exitCode = 1;
+                    return;
+                }
+
+                patch.statusId = status.id;
+            }
+
+            const updated = await updateTicket.execute(ticket.id, patch);
+            console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated from ${filePath}`));
+            return;
+        }
+
+        if (extension !== ".md" && extension !== ".markdown") {
+            console.error(chalk.red(`Error: file "${filePath}" has an unsupported extension "${extension}" (expected .json, .md or .markdown)`));
+            process.exitCode = 1;
+            return;
+        }
+
+        let parsed;
+        try {
+            parsed = parseTicketMarkdown(raw);
+        } catch (error) {
+            const message = error instanceof TicketMarkdownError || error instanceof Error ? error.message : String(error);
+            console.error(chalk.red(`Error: file "${filePath}" is not a valid ticket Markdown document: ${message}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const ticket = await ticketRepository.findOne(parsed.id);
+
+        if (!ticket) {
+            console.error(chalk.red(`Error: no ticket found with id "${parsed.id}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (parsed.title !== undefined) {
+            patch.title = parsed.title;
+        }
+        patch.content = parsed.content;
+
+        const {data: allFields} = await ticketFieldRepository.find();
+        const fieldsForType = allFields.filter(field => field.ticketTypeId === ticket.ticketTypeId);
+        const fields: TicketFieldValues = {...ticket.fields};
+
+        for (const [label, rawValue] of Object.entries(parsed.fieldLabels)) {
+            const field = fieldsForType.find(candidate => candidate.label === label);
+
+            if (!field) {
+                console.error(chalk.red(`Error: file "${filePath}" references unknown field "${label}" for this ticket's type`));
+                process.exitCode = 1;
+                return;
+            }
+
+            fields[field.name] = field.type === TicketFieldTypeEnum.NUMBER
+                ? Number(rawValue)
+                : field.type === TicketFieldTypeEnum.BOOLEAN
+                    ? rawValue === "true"
+                    : rawValue;
+        }
+
+        patch.fields = fields;
+
+        if (parsed.statusText !== undefined) {
+            const project = await projectRepository.get(ticket.projectId);
+            const {data: allStatuses} = await statusRepository.find();
+            const status = findStatusByText(allStatuses.filter(candidate => isVisibleFromProject(candidate, project)), parsed.statusText);
+
+            if (!status) {
+                console.error(chalk.red(`Error: no status found matching "${parsed.statusText}" visible from this ticket's project`));
+                process.exitCode = 1;
+                return;
+            }
+
+            patch.statusId = status.id;
+        }
+
+        if (parsed.children.length > 0) {
+            patch.children = await filterUnlinkedChildren(ticketRepository, ticket.id, parsed.children);
+        }
+
+        const updated = await updateTicket.execute(ticket.id, patch);
+        console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated from ${filePath}`));
     });
 
 

@@ -1,6 +1,6 @@
 # Phase 26 — `ticket export`/`apply`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-26.md`
 
@@ -33,12 +33,12 @@
 | 3 | Commande `tea ticket apply <file>` (résolution + validation + `UpdateTicketUseCase`) | `ticket.command.ts` | Exécution manuelle |
 
 ## Critères d'acceptation
-- [ ] `tea ticket export 1 --md` produit exactement le même contenu que `tea ticket cat 1 --md`.
-- [ ] `tea ticket export 1 --json --output ticket-1.json` puis `tea ticket apply ticket-1.json` (après
+- [x] `tea ticket export 1 --md` produit exactement le même contenu que `tea ticket cat 1 --md`.
+- [x] `tea ticket export 1 --json --output ticket-1.json` puis `tea ticket apply ticket-1.json` (après
   modification du fichier) met à jour le ticket.
-- [ ] Un fichier Markdown à la structure incorrecte (section manquante, colonnes inattendues) est rejeté avec une
+- [x] Un fichier Markdown à la structure incorrecte (section manquante, colonnes inattendues) est rejeté avec une
   erreur détaillée.
-- [ ] `apply` sur un id de ticket inexistant échoue avec un message clair, sans rien créer.
+- [x] `apply` sur un id de ticket inexistant échoue avec un message clair, sans rien créer.
 
 ## Vérification
     npm test

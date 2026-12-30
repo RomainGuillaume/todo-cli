@@ -11,6 +11,8 @@ import {
     listTicketCommand,
     showTicketCommand,
     updateTicketCommand,
+    exportTicketCommand,
+    applyTicketCommand,
 } from "./commands/ticket/ticket.command";
 import {configCommand} from "./commands/config/config.command";
 import {initCommand} from "./commands/init/init.command.js";
@@ -36,6 +38,8 @@ export const initializeCli = async (): Promise<Command> => {
         .addCommand(listTicketCommand)
         .addCommand(showTicketCommand)
         .addCommand(updateTicketCommand)
+        .addCommand(exportTicketCommand)
+        .addCommand(applyTicketCommand)
         .addCommand(withoutDatabase(versionCommand))
         .addCommand(withoutDatabase(configCommand))
         .addCommand(initCommand);
