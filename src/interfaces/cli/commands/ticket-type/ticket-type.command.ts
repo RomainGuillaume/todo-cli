@@ -5,6 +5,9 @@ import {createCommand} from "../../utils/command-factory.js";
 import {select, input, confirm} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
+import {resolveAuditNames, formatAuditDate, type AuditNames} from "../../utils/audit.js";
+import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketTypeRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket-type.repository.js";
 import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
@@ -37,7 +40,7 @@ import {MissingDefaultValueException} from "../../../../core/errors/validation/m
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 
 const TICKET_TYPE_COLUMNS = ["color", "slug", "name", "createdAt", "fields"];
-const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope"];
+const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope", "createdBy", "updatedAt", "updatedBy"];
 
 const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.RED]: "🟥",
@@ -122,7 +125,8 @@ function formatFieldDetail(field: TicketField): string {
  * @param organizations - The known organizations, used to resolve the scope.
  * @param projects - The known projects, used to resolve the scope.
  * @param fieldsForType - The fields declared by this specific ticket type.
- * @returns The displayable row, with "scope" and a detailed "fields" list.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
+ * @returns The displayable row, with "scope", a detailed "fields" list and the audit columns.
  */
 function toDetailRow(
     type: TicketType,
@@ -130,11 +134,15 @@ function toDetailRow(
     organizations: Organization[],
     projects: Project[],
     fieldsForType: TicketField[],
+    audit: AuditNames,
 ): Record<string, unknown> {
     return {
         ...toDisplayRow(type, fieldCountByTicketTypeId),
         fields: formatList(fieldsForType.map(formatFieldDetail)),
         scope: describeScope(type, organizations, projects),
+        createdBy: audit.createdBy,
+        updatedAt: formatAuditDate(type.updatedAt),
+        updatedBy: audit.updatedBy,
     };
 }
 
@@ -334,7 +342,7 @@ const createTicketTypeCommand = createCommand()
         const parent = await db.getClient().transaction(async trx => {
             const transactionDb = {getClient: () => trx};
             const logger = new Logger("repository");
-            const types = new TicketTypeRepository(logger, transactionDb);
+            const types = new TicketTypeRepository(logger, transactionDb, new CliActingUserAdapter());
             const fields = new TicketFieldRepository(logger, transactionDb);
             const created = await types.create({name, color, ...scope});
             for (const value of createTicketFields) {
@@ -356,7 +364,7 @@ const listTicketTypeCommand = createCommand()
     .option("--filter <expression>", "Filters rows, e.g. \"name=Epic\"")
     .action(async (options: ListOptions) => {
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
         const {data: types} = await ticketTypeRepository.find();
@@ -385,7 +393,7 @@ const showTicketTypeCommand = createCommand()
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .action(async (slug: string, options: Omit<ListOptions, "filter"> & ScopeDisambiguationOptions) => {
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
@@ -409,13 +417,15 @@ const showTicketTypeCommand = createCommand()
             }
         }
 
-        const rows = matches.map(type => toDetailRow(
+        const userRepository = new UserRepository(new Logger("repository"), db);
+        const rows = await Promise.all(matches.map(async type => toDetailRow(
             type,
             fieldCountByTicketTypeId,
             organizations,
             projects,
             fields.filter(field => field.ticketTypeId === type.id),
-        ));
+            await resolveAuditNames(userRepository, type),
+        )));
 
         await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
     });
@@ -430,7 +440,7 @@ const removeTicketTypeCommand = createCommand()
     .option("-f, --force", "Removes the ticket type even if tickets are linked to it", false)
     .action(async (slug: string, options: ScopeDisambiguationOptions & {force: boolean}) => {
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
 
@@ -519,7 +529,7 @@ const updateTicketTypeCommand = createCommand()
     .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
     .action(async (slug: string, input_: string | undefined, options: ScopeDisambiguationOptions) => {
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
 
@@ -578,7 +588,7 @@ const addTicketTypeFieldCommand = createCommand()
     .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
     .action(async (slug: string, options: ScopeDisambiguationOptions) => {
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
 
@@ -596,7 +606,7 @@ const addTicketTypeFieldCommand = createCommand()
                 const logger = new Logger("repository");
                 const useCase = new AddFieldToTicketTypeUseCase(
                     new TicketFieldRepository(logger, transactionDb),
-                    new TicketRepository(logger, transactionDb),
+                    new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
                 );
                 return await useCase.execute(type.id, field);
             });
@@ -623,7 +633,7 @@ const removeTicketTypeFieldCommand = createCommand()
     .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
     .action(async (slug: string, fieldIdentifier: string, options: ScopeDisambiguationOptions) => {
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
@@ -649,7 +659,7 @@ const removeTicketTypeFieldCommand = createCommand()
             const logger = new Logger("repository");
             const useCase = new RemoveFieldFromTicketTypeUseCase(
                 new TicketFieldRepository(logger, transactionDb),
-                new TicketRepository(logger, transactionDb),
+                new TicketRepository(logger, transactionDb, new CliActingUserAdapter()),
             );
             return await useCase.execute(field.id);
         });
@@ -738,7 +748,7 @@ const exportTicketTypeCommand = createCommand()
         const format = resolved.format === "json" ? "json" : "md";
 
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
@@ -758,7 +768,15 @@ const exportTicketTypeCommand = createCommand()
         if (format === "json") {
             const {data: allFields} = await ticketFieldRepository.find();
             const fields = allFields.filter(field => field.ticketTypeId === type.id).map(toFieldExportRow);
-            content = JSON.stringify({...row, fields}, null, 2);
+            const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db), type);
+            content = JSON.stringify({
+                ...row,
+                fields,
+                createdAt: formatAuditDate(type.createdAt),
+                createdBy: audit.createdBy || null,
+                updatedAt: formatAuditDate(type.updatedAt),
+                updatedBy: audit.updatedBy || null,
+            }, null, 2);
         } else {
             content = formatRows([row], TICKET_TYPE_INPUT_COLUMNS, {format: "md"});
         }
@@ -830,7 +848,7 @@ const applyTicketTypeCommand = createCommand()
         }
 
         const db = DbContext.get();
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
@@ -853,9 +871,9 @@ const applyTicketTypeCommand = createCommand()
             await db.getClient().transaction(async trx => {
                 const transactionDb = {getClient: () => trx};
                 const logger = new Logger("repository");
-                const types = new TicketTypeRepository(logger, transactionDb);
+                const types = new TicketTypeRepository(logger, transactionDb, new CliActingUserAdapter());
                 const fields = new TicketFieldRepository(logger, transactionDb);
-                const tickets = new TicketRepository(logger, transactionDb);
+                const tickets = new TicketRepository(logger, transactionDb, new CliActingUserAdapter());
 
                 await types.update(type.id, {name, color, organizationId: type.organizationId, projectId: type.projectId});
 

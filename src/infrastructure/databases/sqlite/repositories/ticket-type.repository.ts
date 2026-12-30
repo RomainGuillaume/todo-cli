@@ -5,6 +5,7 @@ import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type
 import type {TicketTypeQuery} from "../../../../core/entities/ticket-type/ticket-type.query.js";
 import type {TicketTypeRepositoryPort} from "../../../../core/ports/repositories/ticket-type.repository.port.js";
 import type {UpdateTicketType} from "../../../../core/entities/ticket-type/update/update-ticket-type.entity.js";
+import type {ActingUserPort} from "../../../../core/ports/acting-user/acting-user.port.js";
 import type {ILoggerPort} from "../../../../core/ports/logger/logger-port.interface.js";
 import {NotFoundException} from "../../../../core/errors/resource/not-found.exception.js";
 import {DeletionFailureException} from "../../../../core/errors/resource/deletion-failure.exception.js";
@@ -32,10 +33,12 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
     /**
      * @param logger - Logger used to debug repository operations.
      * @param db - Database port used to execute queries.
+     * @param actingUser - Port resolving who acts, used to audit creations and updates.
      */
     public constructor(
         private readonly logger: ILoggerPort,
-        private readonly db: Pick<IDbPort, "getClient">
+        private readonly db: Pick<IDbPort, "getClient">,
+        private readonly actingUser: ActingUserPort
     ) {
     }
 
@@ -152,7 +155,7 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
 
         try {
             const [row] = await this.db.getClient()(ticketTypeTableName)
-                .insert(createTicketTypeToPersistent(value))
+                .insert(createTicketTypeToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {
@@ -198,7 +201,7 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
         try {
             const [row] = await this.db.getClient()(ticketTypeTableName)
                 .where({id})
-                .update(updateTicketTypeToPersistent(value))
+                .update(updateTicketTypeToPersistent(value, this.actingUser.getCurrentUserId()))
                 .returning("*");
 
             if (!row) {

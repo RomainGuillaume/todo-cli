@@ -10,7 +10,7 @@ import type {TicketField} from "../../../core/entities/ticket-field/ticket-field
 function makeTicket(overrides: Partial<Ticket>): Ticket {
 	return {
 		id: 1, projectId: 1, ticketTypeId: 1, statusId: 1, title: "t", content: "",
-		fields: {}, createdAt: new Date(), updatedAt: new Date(), ...overrides,
+		fields: {}, createdAt: new Date(), updatedAt: new Date(), createdByUserId: null, updatedByUserId: null, ...overrides,
 	};
 }
 

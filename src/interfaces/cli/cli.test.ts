@@ -62,7 +62,7 @@ it("persists fields with their parent type in SQLite", async () => {
     try {
         await db.ensureReady();
         const organization = await new OrganizationRepository(logger, db).create({name: "Acme"});
-        const parent = await new TicketTypeRepository(logger, db).create({
+        const parent = await new TicketTypeRepository(logger, db, {getCurrentUserId: () => null}).create({
             name: "Bug", color: TicketTypeColorEnum.RED, organizationId: organization.id,
         });
         const field = await new TicketFieldRepository(logger, db).create({

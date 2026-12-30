@@ -6,6 +6,7 @@ import {ConfigService} from "../../../../infrastructure/adapters/config/config.s
 import {initializeConfig} from "../../../../infrastructure/adapters/config/default.js";
 import type {Config} from "../../../../infrastructure/adapters/config/type.js";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {buildDbClient} from "../../../../infrastructure/databases/db-client-factory.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
@@ -216,7 +217,7 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
 
         const {organization, user, projects} = await applyTemplate.execute({organizationName, userName, projectNames});
 
-        const createTicketType = new CreateTicketTypeWithFieldsUseCase(new TicketTypeRepository(repositoryLogger, db));
+        const createTicketType = new CreateTicketTypeWithFieldsUseCase(new TicketTypeRepository(repositoryLogger, db, new CliActingUserAdapter()));
         for (const ticketType of TICKET_TYPE_TEMPLATES[ticketTypeTemplate]) {
             await createTicketType.execute({...ticketType, organizationId: organization.id});
         }

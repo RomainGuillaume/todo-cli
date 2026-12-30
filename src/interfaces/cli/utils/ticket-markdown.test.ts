@@ -16,11 +16,14 @@ const ticket: Ticket = {
 	fields: {severity: "high"},
 	createdAt: new Date(),
 	updatedAt: new Date(),
+	createdByUserId: null,
+	updatedByUserId: null,
 };
 
 const type: TicketType = {
 	id: 1, color: TicketTypeColorEnum.RED, name: "bug", slug: "bug",
 	organizationId: 1, projectId: null, createdAt: new Date(), updatedAt: new Date(),
+	createdByUserId: null, updatedByUserId: null,
 };
 
 const status: Status = {
@@ -44,6 +47,25 @@ describe("parseTicketMarkdown", () => {
 		expect(parsed.content).toBe("Some details");
 		expect(parsed.fieldLabels).toEqual({Severity: "high"});
 		expect(parsed.relations).toEqual([{relationName: "blocks", childTicketId: 7}]);
+	});
+
+	it("adds read-only audit rows that the parser ignores (ADR-0007)", () => {
+		const dated = {...ticket, createdAt: new Date("2026-12-01T10:00:00Z"), updatedAt: new Date("2026-12-30T10:00:00Z")};
+		const markdown = renderTicketMarkdown(dated, type, status, [], [], {createdBy: "Alice", updatedBy: ""});
+
+		expect(markdown).toContain("| **Created at** | 2026-12-01 |");
+		expect(markdown).toContain("| **Created by** | Alice |");
+		expect(markdown).toContain("| **Updated at** | 2026-12-30 |");
+		expect(markdown).toContain("| **Updated by** |  |");
+
+		const parsed = parseTicketMarkdown(markdown);
+
+		expect(Object.keys(parsed.fieldLabels)).toEqual(["severity"]);
+		expect(parsed.id).toBe(42);
+	});
+
+	it("renders no audit row without audit names", () => {
+		expect(renderTicketMarkdown(ticket, type, status, [], [])).not.toContain("Created");
 	});
 
 	it("parses \"_No content_\" back to an empty string", () => {

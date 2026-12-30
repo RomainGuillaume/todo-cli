@@ -9,4 +9,6 @@ export type Ticket = Entity & {
 	title: string;
 	content: string;
 	fields: TicketFieldValues;
+	createdByUserId: Id | null;
+	updatedByUserId: Id | null;
 };

@@ -13,6 +13,8 @@ const baseTicket: Ticket = {
 	fields: {},
 	createdAt: new Date(),
 	updatedAt: new Date(),
+	createdByUserId: null,
+	updatedByUserId: null,
 };
 
 function makeRepository(): TicketRepositoryPort {

@@ -1,3 +1,3 @@
 import type { TicketType } from "../ticket-type.entity.js";
 
-export type UpdateTicketType = Omit<TicketType, "id" | "createdAt" | "updatedAt" | "slug">;
+export type UpdateTicketType = Omit<TicketType, "id" | "createdAt" | "updatedAt" | "slug" | "createdByUserId" | "updatedByUserId">;

@@ -8,4 +8,6 @@ export type TicketType = Entity & {
 	slug: string;
 	organizationId: Id | null;
 	projectId: Id | null;
+	createdByUserId: Id | null;
+	updatedByUserId: Id | null;
 };

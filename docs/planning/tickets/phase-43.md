@@ -1,6 +1,6 @@
 # Phase 43 — Audit créé/modifié par : `ticket` et `ticket-type`
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-43.md`
 
@@ -62,12 +62,12 @@
 | 5 | Affichage `cat`/`export` (nom résolu, vide si `null`) | `ticket.command.ts`, `ticket-type.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] Créer un ticket/type alors qu'un utilisateur actif est configuré (`currentUserId`) pose
+- [x] Créer un ticket/type alors qu'un utilisateur actif est configuré (`currentUserId`) pose
   `createdByUserId`/`updatedByUserId` sur la ligne créée.
-- [ ] Mettre à jour un ticket/type ne modifie que `updatedByUserId`, `createdByUserId` reste figé.
-- [ ] `tea cat <id>`/`tea type cat <slug>` affichent le nom du créateur/dernier modificateur.
-- [ ] Les lignes déjà existantes en base (créées avant ce ticket) affichent une valeur vide, pas une erreur.
-- [ ] Tous les tests existants passent, migrations incluses pour les deux moteurs de BDD.
+- [x] Mettre à jour un ticket/type ne modifie que `updatedByUserId`, `createdByUserId` reste figé.
+- [x] `tea cat <id>`/`tea type cat <slug>` affichent le nom du créateur/dernier modificateur.
+- [x] Les lignes déjà existantes en base (créées avant ce ticket) affichent une valeur vide, pas une erreur.
+- [x] Tous les tests existants passent, migrations incluses pour les deux moteurs de BDD.
 
 ## Vérification
     npm test

@@ -5,6 +5,7 @@ import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
+import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
 import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
@@ -35,7 +36,16 @@ import type {UpdateTicket} from "../../../../core/entities/ticket/update/update-
 import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
 import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
 import {createTicketInputSchema, updateTicketInputSchema} from "../../../../core/entities/ticket/ticket.input-schema.js";
-import {parseTicketMarkdown, TicketMarkdownError} from "../../utils/ticket-markdown.js";
+import {
+    parseTicketMarkdown,
+    TicketMarkdownError,
+    CREATED_AT_LABEL,
+    CREATED_BY_LABEL,
+    UPDATED_AT_LABEL,
+    UPDATED_BY_LABEL,
+} from "../../utils/ticket-markdown.js";
+import {resolveAuditNames, formatAuditDate, type AuditNames} from "../../utils/audit.js";
+import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 
 const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.RED]: "🟥",
@@ -194,6 +204,7 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
  * @param status - The ticket's status.
  * @param fields - The ticket type's declared fields, used to resolve field labels.
  * @param relations - The ticket's relations, grouped by relation name.
+ * @param audit - Creator/last modifier names (ADR-0007); when given, read-only `Created`/`Updated` rows are added.
  * @returns The Markdown document.
  */
 export function renderTicketMarkdown(
@@ -202,6 +213,7 @@ export function renderTicketMarkdown(
     status: Status | undefined,
     fields: TicketField[],
     relations: {relationName: string; ticket: Ticket}[],
+    audit?: AuditNames,
 ): string {
     const lines: string[] = [];
 
@@ -214,6 +226,13 @@ export function renderTicketMarkdown(
     for (const [key, value] of Object.entries(ticket.fields)) {
         const field = fields.find(candidate => candidate.name === key);
         lines.push(`| **${field?.label ?? key}** | ${String(value)} |`);
+    }
+
+    if (audit) {
+        lines.push(`| **${CREATED_AT_LABEL}** | ${formatAuditDate(ticket.createdAt)} |`);
+        lines.push(`| **${CREATED_BY_LABEL}** | ${audit.createdBy} |`);
+        lines.push(`| **${UPDATED_AT_LABEL}** | ${formatAuditDate(ticket.updatedAt)} |`);
+        lines.push(`| **${UPDATED_BY_LABEL}** | ${audit.updatedBy} |`);
     }
 
     lines.push("");
@@ -277,10 +296,10 @@ export const createTicketCommand = createCommand()
     .action(async (input_: string | undefined, options: {project?: string}) => {
         const db = DbContext.get();
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
-        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const createTicket = new CreateTicketUseCase(ticketRepository);
 
         const resolved = await resolveInputOrPrintError(input_, createTicketInputSchema, "create");
@@ -434,8 +453,8 @@ export const listTicketCommand = createCommand()
     .action(async (types: string | undefined, options: ListOptions) => {
         const db = DbContext.get();
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
-        const ticketRepository = new TicketRepository(new Logger("repository"), db);
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
@@ -518,8 +537,8 @@ export const showTicketCommand = createCommand()
         }
 
         const db = DbContext.get();
-        const ticketRepository = new TicketRepository(new Logger("repository"), db);
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
@@ -538,6 +557,8 @@ export const showTicketCommand = createCommand()
             ticketRepository.listRelations(ticket.id),
         ]);
 
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db), ticket);
+
         if (resolved.format === "markdown" || resolved.format === "md") {
             const content = renderTicketMarkdown(
                 ticket,
@@ -545,6 +566,7 @@ export const showTicketCommand = createCommand()
                 status ?? undefined,
                 fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
                 relations,
+                audit,
             );
 
             if (options.output) {
@@ -565,6 +587,10 @@ export const showTicketCommand = createCommand()
             content: ticket.content,
             fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId)),
             relations: formatList(relations.map(relation => `${relation.relationName}: #${relation.ticket.id} ${relation.ticket.title}`)),
+            createdAt: formatAuditDate(ticket.createdAt),
+            createdBy: audit.createdBy,
+            updatedAt: formatAuditDate(ticket.updatedAt),
+            updatedBy: audit.updatedBy,
         };
 
         await renderRows([row], Object.keys(row), {format: resolved.format, output: options.output});
@@ -577,7 +603,7 @@ export const updateTicketCommand = createCommand()
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (id: string, input_: string | undefined) => {
         const db = DbContext.get();
-        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
@@ -772,8 +798,8 @@ export const exportTicketCommand = createCommand()
         const format = resolved.format === "json" ? "json" : "md";
 
         const db = DbContext.get();
-        const ticketRepository = new TicketRepository(new Logger("repository"), db);
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
 
@@ -792,6 +818,8 @@ export const exportTicketCommand = createCommand()
             ticketRepository.listRelations(ticket.id),
         ]);
 
+        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db), ticket);
+
         const content = format === "json"
             ? JSON.stringify({
                 id: ticket.id,
@@ -800,6 +828,10 @@ export const exportTicketCommand = createCommand()
                 content: ticket.content,
                 fields: ticket.fields,
                 relations: relations.map(relation => ({relationName: relation.relationName, childTicketId: relation.ticket.id})),
+                createdAt: formatAuditDate(ticket.createdAt),
+                createdBy: audit.createdBy || null,
+                updatedAt: formatAuditDate(ticket.updatedAt),
+                updatedBy: audit.updatedBy || null,
             }, null, 2)
             : renderTicketMarkdown(
                 ticket,
@@ -807,6 +839,7 @@ export const exportTicketCommand = createCommand()
                 status ?? undefined,
                 fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
                 relations,
+                audit,
             );
 
         if (options.output) {
@@ -835,7 +868,7 @@ export const applyTicketCommand = createCommand()
         const raw = await readFile(filePath, "utf-8");
 
         const db = DbContext.get();
-        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const projectRepository = new ProjectRepository(new Logger("repository"), db);
         const statusRepository = new StatusRepository(new Logger("repository"), db);
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);

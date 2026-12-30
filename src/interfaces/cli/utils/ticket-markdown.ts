@@ -5,6 +5,18 @@
 export class TicketMarkdownError extends Error {
 }
 
+/**
+ * Labels of the read-only audit rows (ADR-0007) appended by
+ * `renderTicketMarkdown`; `parseTicketMarkdown` ignores them so that an
+ * exported document can still be re-applied.
+ */
+export const CREATED_AT_LABEL = "Created at";
+export const CREATED_BY_LABEL = "Created by";
+export const UPDATED_AT_LABEL = "Updated at";
+export const UPDATED_BY_LABEL = "Updated by";
+
+const AUDIT_LABELS = [CREATED_AT_LABEL, CREATED_BY_LABEL, UPDATED_AT_LABEL, UPDATED_BY_LABEL];
+
 export type ParsedTicketMarkdown = {
 	id: number;
 	title?: string;
@@ -86,7 +98,9 @@ export function parseTicketMarkdown(raw: string): ParsedTicketMarkdown {
 				title = value;
 				break;
 			default:
-				fieldLabels[label] = value;
+				if (!AUDIT_LABELS.includes(label)) {
+					fieldLabels[label] = value;
+				}
 		}
 	}
 

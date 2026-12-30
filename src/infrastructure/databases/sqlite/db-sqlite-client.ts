@@ -22,6 +22,7 @@ import * as addSlugToTicketType from "./migrations/20261231_add_slug_to_ticket_t
 import * as createStatus from "./migrations/20270101_create_status";
 import * as createTicket from "./migrations/20270104_create_ticket";
 import * as createTicketRelation from "./migrations/20270105_create_ticket_relation";
+import * as addAuditToTicketAndTicketType from "./migrations/20270106_add_audit_to_ticket_and_ticket_type";
 
 export interface DbSqliteClientOptions {
 	connection: {
@@ -95,6 +96,11 @@ const MIGRATIONS: MigrationEntry[] = [
 		name: "20270105_create_ticket_relation",
 		up: createTicketRelation.up,
 		down: createTicketRelation.down,
+	},
+	{
+		name: "20270106_add_audit_to_ticket_and_ticket_type",
+		up: addAuditToTicketAndTicketType.up,
+		down: addAuditToTicketAndTicketType.down,
 	},
 ];
 
