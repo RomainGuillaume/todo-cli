@@ -8,6 +8,7 @@ import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {resolveAuditNames, formatAuditDate, type AuditNames} from "../../utils/audit.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
+import {grayHint} from "../../utils/prompt-style.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketTypeRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket-type.repository.js";
@@ -346,7 +347,7 @@ const createTicketTypeCommand = createCommand()
             console.log(chalk.italic.gray("(Add fields to your new type)"));
 
             const label: string = await input({
-                message: "What's the field name? (Return empty to stop here)",
+                message: `What's the field name? ${grayHint("(Return empty to stop here)")}`,
             });
 
             if (!label || label.trim() === "") {
@@ -529,13 +530,13 @@ async function promptNewField(): Promise<Omit<CreateTicketField, "ticketTypeId">
         if (choice === "today") {
             defaultValue = new Date().toISOString().slice(0, 10);
         } else if (choice === "fixed") {
-            defaultValue = (await input({message: "Default date (YYYY-MM-DD)"})).trim();
+            defaultValue = (await input({message: `Default date ${grayHint("(YYYY-MM-DD)")}`})).trim();
         }
     } else if (fieldType === TicketFieldTypeEnum.BOOLEAN) {
         const hasDefault = await confirm({message: "Set a default value?", default: false});
         defaultValue = hasDefault ? await confirm({message: "Default value"}) : null;
     } else {
-        const raw = (await input({message: "Default value? (leave empty for none)"})).trim();
+        const raw = (await input({message: `Default value? ${grayHint("(leave empty for none)")}`})).trim();
         if (raw !== "") {
             defaultValue = fieldType === TicketFieldTypeEnum.NUMBER ? Number(raw) : raw;
         }
@@ -573,7 +574,7 @@ const updateTicketTypeCommand = createCommand()
         let color = type.color;
 
         if (resolved.mode === "interactive") {
-            const newName = (await input({message: `Name (leave empty to keep "${type.name}")`})).trim();
+            const newName = (await input({message: `Name ${grayHint(`(leave empty to keep "${type.name}")`)}`})).trim();
             if (newName !== "") {
                 name = newName;
             }
@@ -701,7 +702,7 @@ function describeDefaultValue(field: TicketField): string {
 async function promptFieldUpdate(field: TicketField): Promise<UpdateTicketFieldInput> {
     const patch: UpdateTicketFieldInput = {};
 
-    const label = (await input({message: `Label (leave empty to keep "${field.label}")`})).trim();
+    const label = (await input({message: `Label ${grayHint(`(leave empty to keep "${field.label}")`)}`})).trim();
     if (label !== "") {
         patch.label = label;
     }
@@ -723,7 +724,7 @@ async function promptFieldUpdate(field: TicketField): Promise<UpdateTicketFieldI
 
     if (fieldType === TicketFieldTypeEnum.DATE) {
         const choice = await select({
-            message: `Default value? (currently ${current})`,
+            message: `Default value? ${grayHint(`(currently ${current})`)}`,
             choices: [
                 {name: "Keep", value: "keep"},
                 {name: "None", value: "none"},
@@ -737,11 +738,11 @@ async function promptFieldUpdate(field: TicketField): Promise<UpdateTicketFieldI
         } else if (choice === "today") {
             patch.defaultValue = new Date().toISOString().slice(0, 10);
         } else if (choice === "fixed") {
-            patch.defaultValue = (await input({message: "Default date (YYYY-MM-DD)"})).trim();
+            patch.defaultValue = (await input({message: `Default date ${grayHint("(YYYY-MM-DD)")}`})).trim();
         }
     } else if (fieldType === TicketFieldTypeEnum.BOOLEAN) {
         const choice = await select({
-            message: `Default value? (currently ${current})`,
+            message: `Default value? ${grayHint(`(currently ${current})`)}`,
             choices: [
                 {name: "Keep", value: "keep"},
                 {name: "None", value: "none"},
@@ -756,7 +757,7 @@ async function promptFieldUpdate(field: TicketField): Promise<UpdateTicketFieldI
             patch.defaultValue = choice === "true";
         }
     } else {
-        const raw = (await input({message: `Default value (leave empty to keep "${current}", "-" for none)`})).trim();
+        const raw = (await input({message: `Default value ${grayHint(`(leave empty to keep "${current}", "-" for none)`)}`})).trim();
 
         if (raw === "-") {
             patch.defaultValue = null;

@@ -1,6 +1,6 @@
 # Phase 52 — Style des prompts interactifs
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-52.md`
 
@@ -39,10 +39,10 @@ visuellement du texte principal de la question.
 | 2 | Appliquer aux prompts des 6 fichiers de commande + `scope-prompt.ts` | fichiers listés ci-dessus | Test manuel |
 
 ## Critères d'acceptation
-- [ ] Les indications entre parenthèses des prompts interactifs (`add`/`update` de tous les modèles,
+- [x] Les indications entre parenthèses des prompts interactifs (`add`/`update` de tous les modèles,
   `scope-prompt.ts`) s'affichent en gris.
-- [ ] Le texte principal de chaque question garde son style par défaut (pas de régression visuelle).
-- [ ] Tous les tests existants passent (ce changement est purement visuel, aucune assertion de contenu ne doit
+- [x] Le texte principal de chaque question garde son style par défaut (pas de régression visuelle).
+- [x] Tous les tests existants passent (ce changement est purement visuel, aucune assertion de contenu ne doit
   dépendre du texte exact coloré si des tests existent sur ces messages — à vérifier).
 
 ## Vérification

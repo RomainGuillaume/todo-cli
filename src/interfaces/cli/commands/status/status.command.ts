@@ -25,6 +25,7 @@ import {createStatusInputSchema, updateStatusInputSchema} from "../../../../core
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
+import {grayHint} from "../../utils/prompt-style.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const STATUS_COLUMNS = ["icon", "slug", "name", "createdAt"];
@@ -353,7 +354,7 @@ const createStatusCommand = createCommand()
             scope = promptedScope;
 
             icon = (await input({
-                message: "What's the status icon? (emoji)",
+                message: `What's the status icon? ${grayHint("(emoji)")}`,
                 validate: value => value.trim().length > 0 || "An icon is required",
             })).trim();
 

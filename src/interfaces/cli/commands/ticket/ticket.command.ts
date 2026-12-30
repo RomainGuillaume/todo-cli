@@ -6,6 +6,7 @@ import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
+import {grayHint} from "../../utils/prompt-style.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
@@ -293,7 +294,7 @@ async function promptTicketRelations(): Promise<CreateTicketRelation[]> {
         console.log(chalk.italic.gray("(Attach relations to this ticket)"));
 
         const relationName = (await input({
-            message: "What's the relation name? (Return empty to stop here)",
+            message: `What's the relation name? ${grayHint("(Return empty to stop here)")}`,
         })).trim();
 
         if (!relationName) {
@@ -473,7 +474,7 @@ export const createTicketCommand = createCommand()
             validate: value => value.trim().length > 0 || "A title is required",
         })).trim();
 
-        const content = await input({message: "What's the content? (optional)"});
+        const content = await input({message: `What's the content? ${grayHint("(optional)")}`});
 
         const {data: allFields} = await ticketFieldRepository.find();
         const fieldsForType = allFields.filter(field => field.ticketTypeId === type.id);
@@ -481,7 +482,7 @@ export const createTicketCommand = createCommand()
         const fields: TicketFieldValues = {};
 
         for (const field of fieldsForType) {
-            const label = `${field.label}${field.required ? "" : " (optional)"}`;
+            const label = `${field.label}${field.required ? "" : ` ${grayHint("(optional)")}`}`;
 
             if (field.type === TicketFieldTypeEnum.BOOLEAN) {
                 fields[field.name] = await confirm({message: label, default: false});
@@ -732,12 +733,12 @@ export const updateTicketCommand = createCommand()
 
         const patch: UpdateTicket = {};
 
-        const title = await input({message: `Title (leave empty to keep "${ticket.title}")`});
+        const title = await input({message: `Title ${grayHint(`(leave empty to keep "${ticket.title}")`)}`});
         if (title.trim() !== "") {
             patch.title = title.trim();
         }
 
-        const content = await input({message: `Content (leave empty to keep it unchanged)`});
+        const content = await input({message: `Content ${grayHint("(leave empty to keep it unchanged)")}`});
         if (content.trim() !== "") {
             patch.content = content;
         }
@@ -762,7 +763,7 @@ export const updateTicketCommand = createCommand()
                 }
 
                 const value = await input({
-                    message: `${field.label} (leave empty to keep "${current ?? ""}")`,
+                    message: `${field.label} ${grayHint(`(leave empty to keep "${current ?? ""}")`)}`,
                 });
 
                 if (value.trim() !== "") {
