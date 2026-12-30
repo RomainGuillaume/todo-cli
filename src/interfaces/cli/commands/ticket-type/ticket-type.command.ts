@@ -22,7 +22,7 @@ import type {Id} from "../../../../core/data/id.type.js";
 import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type.entity.js";
 import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
 import type {Project} from "../../../../core/entities/project/project.entity.js";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
@@ -92,7 +92,7 @@ function toDisplayRow(type: TicketType, fieldCountByTicketTypeId: Map<Id, number
         slug: type.slug,
         name: type.name,
         createdAt: type.createdAt.toISOString().slice(0, 10),
-        fields: `${fieldCountByTicketTypeId.get(type.id) ?? 0} fields`,
+        fields: formatListTotals([{label: "fields", count: fieldCountByTicketTypeId.get(type.id) ?? 0}]),
     };
 }
 

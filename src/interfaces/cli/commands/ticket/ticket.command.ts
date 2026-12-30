@@ -16,7 +16,7 @@ import {
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
 import {resolveCurrentProject} from "../../utils/current-project.js";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
@@ -46,7 +46,7 @@ const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.BLACK]: "⬛",
 };
 
-const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt"];
+const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt", "children"];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -86,9 +86,10 @@ function isVisibleFromProject(scoped: {organizationId: Id | null; projectId: Id 
  * @param ticket - The ticket to project.
  * @param types - The known ticket types, used to resolve `ticketTypeId`.
  * @param statuses - The known statuses, used to resolve `statusId`.
+ * @param childrenCount - Number of children attached to the ticket, for the `ls` summary column (Phase 31).
  * @returns The displayable row.
  */
-function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[]): Record<string, unknown> {
+function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[], childrenCount: number): Record<string, unknown> {
     const type = types.find(candidate => candidate.id === ticket.ticketTypeId);
     const status = statuses.find(candidate => candidate.id === ticket.statusId);
 
@@ -98,6 +99,7 @@ function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[]): 
         status: status ? `${status.icon} ${status.name}` : ticket.statusId,
         title: ticket.title,
         createdAt: ticket.createdAt.toISOString().slice(0, 10),
+        children: formatListTotals([{label: "children", count: childrenCount}]),
     };
 }
 
@@ -412,7 +414,15 @@ export const listTicketCommand = new Command()
             tickets = tickets.filter(ticket => matchingTypeIds.has(ticket.ticketTypeId));
         }
 
-        await renderRows(tickets.map(ticket => toDisplayRow(ticket, allTypes, allStatuses)), TICKET_COLUMNS, options);
+        const childrenCounts = await Promise.all(
+            tickets.map(ticket => ticketRepository.listChildren(ticket.id)),
+        );
+
+        await renderRows(
+            tickets.map((ticket, index) => toDisplayRow(ticket, allTypes, allStatuses, childrenCounts[index].length)),
+            TICKET_COLUMNS,
+            options,
+        );
     });
 
 export const showTicketCommand = new Command()

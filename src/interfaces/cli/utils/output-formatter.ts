@@ -118,6 +118,18 @@ export function renderForDisplay(content: string, format?: OutputFormat): string
 	return (terminalMarked.parse(content, {async: false}) as string).trimEnd();
 }
 
+/**
+ * Formats a list of list-type field totals for display in a listing
+ * (`ls`/`list`/`all`) column, e.g. `(5 children; 15 fields;)`, instead of
+ * the list's full content — reserved for listing commands; `cat`/`show`
+ * commands display the full list (Phase 32).
+ * @param entries - The totals to format, in order.
+ * @returns The formatted summary, the same for every output format (table/json/markdown).
+ */
+export function formatListTotals(entries: {label: string; count: number}[]): string {
+	return `(${entries.map(entry => `${entry.count} ${entry.label};`).join(" ")})`;
+}
+
 export type FormatOptions = {
 	format?: string;
 	json?: boolean;
