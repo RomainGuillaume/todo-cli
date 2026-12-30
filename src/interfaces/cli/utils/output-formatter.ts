@@ -1,6 +1,8 @@
 import {writeFile} from "node:fs/promises";
+import chalk from "chalk";
 import {Marked} from "marked";
 import {markedTerminal} from "marked-terminal";
+import {TicketFieldTypeEnum} from "../../../core/entities/ticket-field/ticket-field-type.enum.js";
 
 export type OutputFormat = "table" | "json" | "markdown" | "md";
 
@@ -36,12 +38,34 @@ function projectRow(row: Record<string, unknown>, columns: string[]): Record<str
 	return projected;
 }
 
+// eslint-disable-next-line no-control-regex
+const ANSI_SEQUENCE = /\u001b\[[0-9;]*m/g;
+
+/**
+ * Removes the ANSI styling sequences (colors, bold...) of a string.
+ * @param text - The possibly styled text.
+ * @returns The text without any ANSI sequence.
+ */
+export function stripAnsi(text: string): string {
+	return text.replace(ANSI_SEQUENCE, "");
+}
+
+/**
+ * Length of a text as displayed on screen: styling sequences take room in
+ * the string but not in the terminal (Phase 50). Used for column widths.
+ * @param text - The possibly styled text.
+ * @returns The number of visible characters.
+ */
+function visibleLength(text: string): number {
+	return stripAnsi(text).length;
+}
+
 function formatAsTable(rows: Record<string, unknown>[], columns: string[]): string {
 	const widths = columns.map((column) =>
-		Math.max(column.length, ...rows.map((row) => toCell(row[column]).length)),
+		Math.max(column.length, ...rows.map((row) => visibleLength(toCell(row[column])))),
 	);
 	const renderLine = (cells: string[]): string =>
-		cells.map((cell, index) => cell.padEnd(widths[index])).join("  ").trimEnd();
+		cells.map((cell, index) => cell + " ".repeat(Math.max(0, widths[index] - visibleLength(cell)))).join("  ").trimEnd();
 
 	return [renderLine(columns), ...rows.map((row) => renderLine(columns.map((column) => toCell(row[column]))))].join(
 		"\n",
@@ -131,18 +155,75 @@ export function formatListTotals(entries: {label: string; count: number}[]): str
 	return entries.map(entry => `${entry.count} ${entry.label};`).join(" ");
 }
 
+const pad2 = (value: number): string => String(value).padStart(2, "0");
+
+/**
+ * Formats a stored date (ISO string or `Date`) as `📅 YYYY/MM/DD-HH:II:SS`
+ * (UTC, like the `createdAt` column) — Phase 50.
+ * @param value - The stored date value.
+ * @returns The formatted date, or the raw value as text when it is not a valid date.
+ */
+export function formatFieldDate(value: unknown): string {
+	const date = value instanceof Date ? value : new Date(String(value));
+
+	if (Number.isNaN(date.getTime())) {
+		return String(value);
+	}
+
+	return `📅 ${date.getUTCFullYear()}/${pad2(date.getUTCMonth() + 1)}/${pad2(date.getUTCDate())}-${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}:${pad2(date.getUTCSeconds())}`;
+}
+
+export type FieldValueStyle = {
+	/** Reformats the values by declared type (dates as `📅 ...`). Off for JSON, which keeps raw values. */
+	decorate?: boolean;
+	/** Colors the values by declared type (numbers yellow, booleans violet). Only for terminal display, never for a file. */
+	colorize?: boolean;
+};
+
+/**
+ * Renders one field value according to its declared type (Phase 50).
+ * @param value - The stored value; missing values are displayed empty.
+ * @param type - The declared type of the field.
+ * @param style - Whether to reformat and/or color the value.
+ * @returns The text to display.
+ */
+function formatFieldValue(value: unknown, type: TicketFieldTypeEnum | undefined, style: FieldValueStyle): string {
+	if (value === null || value === undefined) {
+		return "";
+	}
+
+	if (!style.decorate) {
+		return String(value);
+	}
+
+	switch (type) {
+		case TicketFieldTypeEnum.NUMBER:
+			return style.colorize ? chalk.yellow(String(value)) : String(value);
+		case TicketFieldTypeEnum.BOOLEAN:
+			return style.colorize ? chalk.magenta(String(value)) : String(value);
+		case TicketFieldTypeEnum.DATE:
+			return formatFieldDate(value);
+		default:
+			return String(value);
+	}
+}
+
 /**
  * Formats a list of name/value pairs for display, e.g.
  * `priority: ; points: 5;` — used for a ticket's fields in `ls`/`cat`
  * (Phase 35). Unlike {@link formatListTotals}, each entry carries a value
- * (not a count); a missing value is displayed empty.
- * @param entries - The label/value pairs to format, in order.
- * @returns The formatted pairs, the same for every output format; empty when there is no entry.
+ * (not a count); a missing value is displayed empty. Without `style`, values
+ * are displayed as stored; with it, numbers/booleans are colored and dates
+ * reformatted according to the entry's declared `type` (Phase 50).
+ * @param entries - The label/value pairs to format, in order, with the declared type of each field.
+ * @param style - Reformatting/coloring to apply; none by default.
+ * @returns The formatted pairs; empty when there is no entry.
  */
-export function formatFieldValues(entries: {label: string; value: unknown}[]): string {
-	return entries
-		.map(entry => `${entry.label}: ${entry.value === null || entry.value === undefined ? "" : String(entry.value)};`)
-		.join(" ");
+export function formatFieldValues(
+	entries: {label: string; value: unknown; type?: TicketFieldTypeEnum}[],
+	style: FieldValueStyle = {},
+): string {
+	return entries.map(entry => `${entry.label}: ${formatFieldValue(entry.value, entry.type, style)};`).join(" ");
 }
 
 /**

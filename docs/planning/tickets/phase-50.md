@@ -1,6 +1,6 @@
 # Phase 50 — Affichage différencié par type de field, contenu en Markdown
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-50.md`
 
@@ -53,12 +53,12 @@ ticket est déjà rendu en Markdown.
 | 3 | Vérifier (sans développer) que le contenu d'un ticket est rendu en Markdown | — | Constat documenté dans le rapport |
 
 ## Critères d'acceptation
-- [ ] `tea ls`/`tea cat` (format table) affichent un champ `number` en jaune, `boolean` en violet, `date` au
+- [x] `tea ls`/`tea cat` (format table) affichent un champ `number` en jaune, `boolean` en violet, `date` au
   format `📅 YYYY/MM/DD-HH:II:SS`, sans casser l'alignement des colonnes.
-- [ ] Le format JSON (`--json`) n'est jamais coloré/reformaté (valeurs brutes).
-- [ ] Un fichier écrit via `--output` (table ou markdown) ne contient aucune séquence ANSI.
-- [ ] Le rapport documente la vérification du rendu Markdown du contenu d'un ticket.
-- [ ] Tous les tests existants passent.
+- [x] Le format JSON (`--json`) n'est jamais coloré/reformaté (valeurs brutes).
+- [x] Un fichier écrit via `--output` (table ou markdown) ne contient aucune séquence ANSI.
+- [x] Le rapport documente la vérification du rendu Markdown du contenu d'un ticket.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test

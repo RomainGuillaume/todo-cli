@@ -20,7 +20,7 @@ import {resolveCurrentProject, resolveCurrentProjectOrPrompt, resolveTicketListS
 import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, type FieldValueStyle, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
@@ -103,10 +103,14 @@ function isVisibleFromProject(scoped: {organizationId: Id | null; projectId: Id 
  * has no value for (displayed empty) — Phase 35.
  * @param ticket - The ticket whose field values are displayed.
  * @param declaredFields - The fields declared by the ticket's type.
+ * @param style - Type-based reformatting/coloring of the values (Phase 50); none by default.
  * @returns The formatted pairs.
  */
-function formatTicketFields(ticket: Ticket, declaredFields: TicketField[]): string {
-    return formatFieldValues(declaredFields.map(field => ({label: field.label, value: ticket.fields[field.name]})));
+function formatTicketFields(ticket: Ticket, declaredFields: TicketField[], style?: FieldValueStyle): string {
+    return formatFieldValues(
+        declaredFields.map(field => ({label: field.label, value: ticket.fields[field.name], type: field.type})),
+        style,
+    );
 }
 
 /**
@@ -132,6 +136,7 @@ function formatTicketRelationTotals(relations: {relationName: string}[]): string
  * @param statuses - The known statuses, used to resolve `statusId`.
  * @param declaredFields - The fields declared by the ticket's type, for the `fields` column (Phase 35).
  * @param relations - The ticket's relations, for the `relations` summary column (Phase 31, Phase 35).
+ * @param style - Type-based reformatting/coloring of the `fields` column (Phase 50); none by default.
  * @returns The displayable row.
  */
 function toDisplayRow(
@@ -140,6 +145,7 @@ function toDisplayRow(
     statuses: Status[],
     declaredFields: TicketField[],
     relations: {relationName: string}[],
+    style?: FieldValueStyle,
 ): Record<string, unknown> {
     const type = types.find(candidate => candidate.id === ticket.ticketTypeId);
     const status = statuses.find(candidate => candidate.id === ticket.statusId);
@@ -151,7 +157,7 @@ function toDisplayRow(
         broken: ticket.broken,
         title: ticket.title,
         createdAt: ticket.createdAt.toISOString().slice(0, 10),
-        fields: formatTicketFields(ticket, declaredFields),
+        fields: formatTicketFields(ticket, declaredFields, style),
         relations: formatTicketRelationTotals(relations),
     };
 }
@@ -159,12 +165,12 @@ function toDisplayRow(
 /**
  * Filters, formats and renders already-projected rows, either to the
  * standard output or to a file.
- * @param rows - The rows to render.
+ * @param rows - The rows to render, or a function building them from the field style resolved for the output (Phase 50).
  * @param columns - The columns to display, in order.
  * @param options - Rendering options (format, output file, filter).
  * @param defaultFormat - Persisted default format, only passed by the listing commands.
  */
-async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+async function renderRows(rows: Record<string, unknown>[] | ((style: FieldValueStyle) => Record<string, unknown>[]), columns: string[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
     const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
@@ -173,7 +179,11 @@ async function renderRows(rows: Record<string, unknown>[], columns: string[], op
         return;
     }
 
-    let filteredRows = rows;
+    // Phase 50: JSON keeps raw values; table/markdown reformat dates; only the table printed to the terminal is
+    // colored: never a file (`--output`), nor Markdown, whose terminal rendering (`marked`) drops ANSI escape characters.
+    const decorate = resolved.format !== "json";
+    const colorize = decorate && !options.output && resolved.format !== "markdown" && resolved.format !== "md";
+    let filteredRows = typeof rows === "function" ? rows({decorate, colorize}) : rows;
 
     if (options.filter) {
         const parsed = parseFilterOption(options.filter);
@@ -517,12 +527,13 @@ export const listTicketCommand = createCommand()
         );
 
         await renderRows(
-            tickets.map((ticket, index) => toDisplayRow(
+            style => tickets.map((ticket, index) => toDisplayRow(
                 ticket,
                 allTypes,
                 allStatuses,
                 allFields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
                 ticketsRelations[index],
+                style,
             )),
             TICKET_COLUMNS,
             options,
@@ -594,22 +605,22 @@ export const showTicketCommand = createCommand()
             return;
         }
 
-        const row = {
+        const buildRow = (style: FieldValueStyle): Record<string, unknown> => ({
             type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
             id: ticket.id,
             status: status ? `${status.icon} ${status.name}` : ticket.statusId,
             broken: ticket.broken,
             title: ticket.title,
             content: ticket.content,
-            fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId)),
+            fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId), style),
             relations: formatList(relations.map(relation => `${relation.relationName}: #${relation.ticket.id} ${relation.ticket.title}`)),
             createdAt: formatAuditDate(ticket.createdAt),
             createdBy: audit.createdBy,
             updatedAt: formatAuditDate(ticket.updatedAt),
             updatedBy: audit.updatedBy,
-        };
+        });
 
-        await renderRows([row], Object.keys(row), {format: resolved.format, output: options.output});
+        await renderRows(style => [buildRow(style)], Object.keys(buildRow({})), {format: resolved.format, output: options.output});
     });
 
 export const updateTicketCommand = createCommand()

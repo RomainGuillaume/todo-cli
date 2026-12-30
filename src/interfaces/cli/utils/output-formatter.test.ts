@@ -2,7 +2,9 @@ import {describe, it, expect, afterEach} from "vitest";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList} from "./output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, formatFieldDate, stripAnsi} from "./output-formatter.js";
+import chalk from "chalk";
+import {TicketFieldTypeEnum} from "../../../core/entities/ticket-field/ticket-field-type.enum.js";
 
 const rows = [
 	{slug: "epic", name: "Epic", fields: 3},
@@ -167,6 +169,78 @@ describe("formatFieldValues", () => {
 
 	it("formats an empty list of entries as an empty string", () => {
 		expect(formatFieldValues([])).toBe("");
+	});
+});
+
+describe("formatRows with styled cells (Phase 50)", () => {
+	const previousLevel = chalk.level;
+
+	afterEach(() => {
+		chalk.level = previousLevel;
+	});
+
+	it("aligns table columns on the visible width, ignoring ANSI sequences", () => {
+		chalk.level = 1;
+		const lines = formatRows([{a: chalk.yellow("5"), b: "x"}, {a: "long value", b: "y"}], ["a", "b"]).split("\n");
+
+		expect(lines[1]).toContain("\u001b[");
+		expect(stripAnsi(lines[1]).indexOf("x")).toBe(stripAnsi(lines[2]).indexOf("y"));
+	});
+
+	it("keeps the same layout as the unstyled table", () => {
+		chalk.level = 1;
+		const plain = formatRows([{a: "5", b: "x"}, {a: "long value", b: "y"}], ["a", "b"]);
+		const styled = formatRows([{a: chalk.yellow("5"), b: "x"}, {a: "long value", b: "y"}], ["a", "b"]);
+
+		expect(stripAnsi(styled)).toBe(plain);
+	});
+});
+
+describe("formatFieldDate", () => {
+	it("formats an ISO date as 📅 YYYY/MM/DD-HH:II:SS (UTC)", () => {
+		expect(formatFieldDate("2026-03-07T09:05:02.000Z")).toBe("📅 2026/03/07-09:05:02");
+		expect(formatFieldDate(new Date("2026-12-30T23:59:59Z"))).toBe("📅 2026/12/30-23:59:59");
+	});
+
+	it("keeps a value that is not a date as is", () => {
+		expect(formatFieldDate("soon")).toBe("soon");
+	});
+});
+
+describe("formatFieldValues by field type (Phase 50)", () => {
+	const previousLevel = chalk.level;
+	const entries = [
+		{label: "points", value: 5, type: TicketFieldTypeEnum.NUMBER},
+		{label: "done", value: false, type: TicketFieldTypeEnum.BOOLEAN},
+		{label: "due", value: "2026-03-07T09:05:02.000Z", type: TicketFieldTypeEnum.DATE},
+		{label: "note", value: "hi", type: TicketFieldTypeEnum.STRING},
+		{label: "empty", value: undefined, type: TicketFieldTypeEnum.NUMBER},
+	];
+
+	afterEach(() => {
+		chalk.level = previousLevel;
+	});
+
+	it("colors numbers yellow and booleans violet, and reformats dates", () => {
+		chalk.level = 1;
+
+		expect(formatFieldValues(entries, {decorate: true, colorize: true})).toBe(
+			`points: ${chalk.yellow("5")}; done: ${chalk.magenta("false")}; due: 📅 2026/03/07-09:05:02; note: hi; empty: ;`,
+		);
+	});
+
+	it("reformats dates but adds no ANSI sequence without colorize (file output)", () => {
+		chalk.level = 1;
+
+		expect(formatFieldValues(entries, {decorate: true})).toBe(
+			"points: 5; done: false; due: 📅 2026/03/07-09:05:02; note: hi; empty: ;",
+		);
+	});
+
+	it("keeps raw values without style (JSON)", () => {
+		chalk.level = 1;
+
+		expect(formatFieldValues(entries)).toBe("points: 5; done: false; due: 2026-03-07T09:05:02.000Z; note: hi; empty: ;");
 	});
 });
 
