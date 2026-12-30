@@ -1,4 +1,4 @@
-import {existsSync} from "node:fs";
+import {existsSync, readFileSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
 import {createCommand} from "../../utils/command-factory.js";
@@ -20,6 +20,7 @@ import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createUserInputSchema, updateUserInputSchema} from "../../../../core/entities/user/user.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const USER_COLUMNS = ["id", "organizationId", "name", "createdAt"];
@@ -297,6 +298,53 @@ const removeUserCommand = createCommand()
         console.log(chalk.cyan(`✔ - User "${user.name}" removed`));
     });
 
+/**
+ * Tells whether the project configuration file already defines `currentUserId`.
+ * The project file takes precedence over the user file when the configuration is
+ * loaded, so a new active user must be written there to take effect.
+ * @param configService - Service giving the project configuration path.
+ * @returns `true` if the project file exists and sets `currentUserId`.
+ */
+function projectConfigDefinesCurrentUser(configService: ConfigService): boolean {
+    const projectConfigPath = configService.getProjectConfigPath();
+
+    if (!existsSync(projectConfigPath)) {
+        return false;
+    }
+
+    try {
+        const content = JSON.parse(readFileSync(projectConfigPath, "utf-8")) as {currentUserId?: unknown};
+        return content.currentUserId !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+const useUserCommand = createCommand()
+    .name("use")
+    .description("Sets the active user (the one recorded as author of the changes)")
+    .argument("<idOrName>", "Id or name of the user")
+    .action(async (idOrName: string) => {
+        const db = DbContext.get();
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+
+        const user = await resolveSingleUser(userRepository, idOrName);
+
+        if (!user) {
+            return;
+        }
+
+        const configService = new ConfigService();
+
+        if (projectConfigDefinesCurrentUser(configService)) {
+            await configService.saveProject({currentUserId: user.id});
+        } else {
+            await configService.save({currentUserId: user.id});
+        }
+
+        console.log(chalk.cyan(`✔ - Active user set to "${user.name}" (id ${user.id})`));
+    });
+
 const USER_INPUT_COLUMNS = Object.keys(updateUserInputSchema.shape);
 
 /**
@@ -443,5 +491,6 @@ export const userCommand = createCommand()
     .addCommand(listUserCommand)
     .addCommand(showUserCommand)
     .addCommand(removeUserCommand)
+    .addCommand(useUserCommand)
     .addCommand(exportUserCommand)
     .addCommand(applyUserCommand);

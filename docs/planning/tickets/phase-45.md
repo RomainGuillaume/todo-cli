@@ -1,6 +1,6 @@
 # Phase 45 — Commande pour changer l'utilisateur actif
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-45.md`
 
@@ -31,9 +31,9 @@ ADR-0007 ; la config `currentUserId` modifiée ici est ce que l'adaptateur CLI d
 | 1 | Ajouter `tea user use <idOrName>` | `user.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea user use <idOrName>` change l'utilisateur actif et persiste `currentUserId`.
-- [ ] Un identifiant invalide produit une erreur claire, rien n'est persisté.
-- [ ] Tous les tests existants passent.
+- [x] `tea user use <idOrName>` change l'utilisateur actif et persiste `currentUserId`.
+- [x] Un identifiant invalide produit une erreur claire, rien n'est persisté.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test
