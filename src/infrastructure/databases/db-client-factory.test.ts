@@ -41,20 +41,31 @@ describe("buildDbClient", () => {
 		).toThrow(ConfigurationFailureException);
 	});
 
-	it("throws UnknownException for Postgres (not implemented)", () => {
+	it("builds a Postgres client with a valid connection", () => {
+		const db = buildDbClient(mockLogger, {
+			client: DbClientType.Postgres,
+			connection: {
+				host: "localhost",
+				port: 5432,
+				user: "user",
+				password: "pass",
+				database: "db",
+			},
+			migrations: { directory: "/tmp/migrations" },
+		});
+
+		expect(db.clientType).toBe(DbClientType.Postgres);
+		expect(db.isReady).toBe(false);
+	});
+
+	it("throws ConfigurationFailureException if connection fields are missing for Postgres", () => {
 		expect(() =>
 			buildDbClient(mockLogger, {
 				client: DbClientType.Postgres,
-				connection: {
-					host: "localhost",
-					port: 5432,
-					user: "user",
-					password: "pass",
-					database: "db",
-				},
+				connection: { host: "localhost" },
 				migrations: { directory: "/tmp/migrations" },
 			}),
-		).toThrow(UnknownException);
+		).toThrow(ConfigurationFailureException);
 	});
 
 	it("throws UnknownException for an unknown client", () => {
