@@ -1,5 +1,6 @@
-import {Command} from "commander";
+import type {Command} from "commander";
 import pkg from "../../../package.json" with {type: "json"};
+import {createCommand} from "./utils/command-factory.js";
 import {versionCommand} from "./commands/version/version.command";
 import {ticketTypeCommand} from "./commands/ticket-type/ticket-type.command";
 import {organizationCommand} from "./commands/organization/organization.command";
@@ -25,7 +26,7 @@ import {DbContext} from "../../infrastructure/databases/db-context.js";
  * @returns The parsed Commander program.
  */
 export const initializeCli = async (): Promise<Command> => {
-    const program = new Command()
+    const program = createCommand()
         .name("tea")
         .version(pkg.version)
         .description(pkg.description)

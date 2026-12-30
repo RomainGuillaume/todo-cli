@@ -1,7 +1,7 @@
 import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -259,7 +259,7 @@ async function hasLinkedTickets(_projectId: Id): Promise<boolean> {
     return false;
 }
 
-const createProjectCommand = new Command()
+const createProjectCommand = createCommand()
     .name("add")
     .description("Creates a project")
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
@@ -321,7 +321,7 @@ const createProjectCommand = new Command()
         console.log(chalk.cyan(`✔ - Project "${project.name}" (${project.slug}) saved`));
     });
 
-const listProjectCommand = new Command()
+const listProjectCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists projects")
@@ -339,7 +339,7 @@ const listProjectCommand = new Command()
         await renderRows(data.map(toDisplayRow), PROJECT_COLUMNS, options);
     });
 
-const showProjectCommand = new Command()
+const showProjectCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows a project's details, including its authorized users")
@@ -373,7 +373,7 @@ const showProjectCommand = new Command()
         await renderRows(rows, PROJECT_DETAIL_COLUMNS, options);
     });
 
-const removeProjectCommand = new Command()
+const removeProjectCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes a project")
@@ -404,7 +404,7 @@ const removeProjectCommand = new Command()
         console.log(chalk.cyan(`✔ - Project "${project.slug}" removed`));
     });
 
-const addProjectUserCommand = new Command()
+const addProjectUserCommand = createCommand()
     .name("add")
     .description("Authorizes a user to work on a project")
     .argument("<project>", "Slug of the project")
@@ -433,7 +433,7 @@ const addProjectUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" authorized on project "${project.slug}"`));
     });
 
-const removeProjectUserCommand = new Command()
+const removeProjectUserCommand = createCommand()
     .name("rm")
     .description("Revokes a user's authorization on a project")
     .argument("<project>", "Slug of the project")
@@ -462,7 +462,7 @@ const removeProjectUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" revoked from project "${project.slug}"`));
     });
 
-const projectUserCommand = new Command()
+const projectUserCommand = createCommand()
     .name("user")
     .description("Manages the users authorized to work on a project")
     .addCommand(addProjectUserCommand)
@@ -488,7 +488,7 @@ function toInputRow(project: Project, organizations: Organization[]): Record<str
     };
 }
 
-const exportProjectCommand = new Command()
+const exportProjectCommand = createCommand()
     .name("export")
     .description("Exports a project to JSON or Markdown, to the standard output or a file")
     .argument("<slug>", "Slug of the project")
@@ -540,7 +540,7 @@ const exportProjectCommand = new Command()
         console.log(format === "json" ? content : renderForDisplay(content, "md"));
     });
 
-const applyProjectCommand = new Command()
+const applyProjectCommand = createCommand()
     .name("apply")
     .description("Applies a JSON or Markdown file to an existing project (never creates one)")
     .argument("<file>", "Path to a JSON or Markdown file")
@@ -614,7 +614,7 @@ const applyProjectCommand = new Command()
         console.log(chalk.cyan(`✔ - Project "${updated.slug}" updated from ${filePath}`));
     });
 
-export const projectCommand = new Command()
+export const projectCommand = createCommand()
     .name("project")
     .description("Manages projects")
     .addCommand(createProjectCommand)

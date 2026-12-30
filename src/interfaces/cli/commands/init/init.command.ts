@@ -1,4 +1,4 @@
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {confirm, input, number, password, select} from "@inquirer/prompts";
 import chalk from "chalk";
 import {basename, join} from "node:path";
@@ -239,7 +239,7 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
 }
 
 export const initCommand = withoutDatabase(
-    new Command()
+    createCommand()
         .name("init")
         .description("Initializes the CLI configuration and base entities (organization, user, project(s))")
         .action(async () => {

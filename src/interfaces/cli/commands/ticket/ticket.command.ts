@@ -1,4 +1,4 @@
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {select, input, confirm} from "@inquirer/prompts";
 import chalk from "chalk";
 import {existsSync} from "node:fs";
@@ -229,9 +229,9 @@ async function promptTicketChildren(): Promise<CreateTicketChild[]> {
     return children;
 }
 
-export const createTicketCommand = new Command()
+export const createTicketCommand = createCommand()
     .name("add")
-    .description("Crée un ticket")
+    .description("Creates a ticket")
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .option("--project <slug>", "Slug of the project to create the ticket in")
     .action(async (input_: string | undefined, options: {project?: string}) => {
@@ -376,10 +376,10 @@ export const createTicketCommand = new Command()
         console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
     });
 
-export const listTicketCommand = new Command()
+export const listTicketCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
-    .description("Liste les tickets")
+    .description("Lists tickets")
     .argument("[types]", "Comma-separated list of ticket type slugs to filter by, e.g. \"epic,us\"")
     .option("--project <slug>", "Slug of the project to list tickets from")
     .option("--format <format>", "Output format: table, json, markdown or md")
@@ -425,10 +425,10 @@ export const listTicketCommand = new Command()
         );
     });
 
-export const showTicketCommand = new Command()
+export const showTicketCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
-    .description("Affiche le détail d'un ticket")
+    .description("Shows a ticket's details")
     .argument("<id>", "Identifier of the ticket")
     .option("--format <format>", "Output format: table, json, markdown or md")
     .option("--json", "Shorthand for --format json")
@@ -496,9 +496,9 @@ export const showTicketCommand = new Command()
         await renderRows([row], Object.keys(row), {format: resolved.format, output: options.output});
     });
 
-export const updateTicketCommand = new Command()
+export const updateTicketCommand = createCommand()
     .name("update")
-    .description("Met à jour un ticket (titre, contenu, champs custom, status), chaque champ est optionnel")
+    .description("Updates a ticket (title, content, custom fields, status); every field is optional")
     .argument("<id>", "Identifier of the ticket")
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (id: string, input_: string | undefined) => {
@@ -672,7 +672,7 @@ async function filterUnlinkedChildren(
     ));
 }
 
-export const exportTicketCommand = new Command()
+export const exportTicketCommand = createCommand()
     .name("export")
     .description("Exports a ticket to JSON or Markdown, to the standard output or a file")
     .argument("<id>", "Identifier of the ticket")
@@ -744,7 +744,7 @@ export const exportTicketCommand = new Command()
         console.log(format === "json" ? content : renderForDisplay(content, "md"));
     });
 
-export const applyTicketCommand = new Command()
+export const applyTicketCommand = createCommand()
     .name("apply")
     .description("Applies a JSON or Markdown file to an existing ticket (never creates one)")
     .argument("<file>", "Path to a JSON or Markdown file")

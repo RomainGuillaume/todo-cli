@@ -1,7 +1,7 @@
 import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {input} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -296,9 +296,9 @@ async function hasLinkedTickets(_statusId: Id): Promise<boolean> {
     return false;
 }
 
-const createStatusCommand = new Command()
+const createStatusCommand = createCommand()
     .name("add")
-    .description("Crée un status")
+    .description("Creates a status")
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
     .action(async (input_: string | undefined) => {
         const db = DbContext.get();
@@ -358,10 +358,10 @@ const createStatusCommand = new Command()
         console.log(chalk.cyan(`✔ - Status "${status.icon} ${status.name}" (${status.slug}) saved`));
     });
 
-const listStatusCommand = new Command()
+const listStatusCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
-    .description("Liste les status")
+    .description("Lists statuses")
     .option("--format <format>", "Output format: table, json, markdown or md")
     .option("--json", "Shorthand for --format json")
     .option("--md", "Shorthand for --format md")
@@ -376,10 +376,10 @@ const listStatusCommand = new Command()
         await renderRows(statuses.map(toDisplayRow), STATUS_COLUMNS, options);
     });
 
-const showStatusCommand = new Command()
+const showStatusCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
-    .description("Affiche le détail d'un status")
+    .description("Shows a status's details")
     .argument("<slug>", "Slug of the status")
     .option("--organization <slug>", "Disambiguates the status by its organization's slug")
     .option("--project <slug>", "Disambiguates the status by its project's slug")
@@ -409,10 +409,10 @@ const showStatusCommand = new Command()
         await renderRows(rows, STATUS_DETAIL_COLUMNS, options);
     });
 
-const removeStatusCommand = new Command()
+const removeStatusCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
-    .description("Supprime un status")
+    .description("Removes a status")
     .argument("<slug>", "Slug of the status")
     .option("--organization <slug>", "Disambiguates the status by its organization's slug")
     .option("--project <slug>", "Disambiguates the status by its project's slug")
@@ -448,7 +448,7 @@ const removeStatusCommand = new Command()
         console.log(chalk.cyan(`✔ - Status "${status.slug}" removed`));
     });
 
-const exportStatusCommand = new Command()
+const exportStatusCommand = createCommand()
     .name("export")
     .description("Exports a status to JSON or Markdown, to the standard output or a file")
     .argument("<slug>", "Slug of the status")
@@ -503,7 +503,7 @@ const exportStatusCommand = new Command()
         console.log(format === "json" ? content : renderForDisplay(content, "md"));
     });
 
-const applyStatusCommand = new Command()
+const applyStatusCommand = createCommand()
     .name("apply")
     .description("Applies a JSON or Markdown file to an existing status (never creates one)")
     .argument("<file>", "Path to a JSON or Markdown file")
@@ -604,9 +604,9 @@ const applyStatusCommand = new Command()
         console.log(chalk.cyan(`✔ - Status "${updated.slug}" updated from ${filePath}`));
     });
 
-export const statusCommand = new Command()
+export const statusCommand = createCommand()
     .name("status")
-    .description("Gère les status de tickets")
+    .description("Manages statuses")
     .addCommand(createStatusCommand)
     .addCommand(listStatusCommand)
     .addCommand(showStatusCommand)

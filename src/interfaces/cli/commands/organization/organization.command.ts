@@ -1,7 +1,7 @@
 import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {input} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -81,7 +81,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
     console.log(renderForDisplay(content, resolved.format));
 }
 
-const createOrganizationCommand = new Command()
+const createOrganizationCommand = createCommand()
     .name("add")
     .description("Creates an organization")
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
@@ -108,7 +108,7 @@ const createOrganizationCommand = new Command()
         console.log(chalk.cyan(`✔ - Organization "${organization.name}" (${organization.slug}) saved`));
     });
 
-const listOrganizationCommand = new Command()
+const listOrganizationCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists organizations")
@@ -126,7 +126,7 @@ const listOrganizationCommand = new Command()
         await renderOrganizations(data, options);
     });
 
-const showOrganizationCommand = new Command()
+const showOrganizationCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows an organization's details")
@@ -151,7 +151,7 @@ const showOrganizationCommand = new Command()
         await renderOrganizations([organization], options);
     });
 
-const removeOrganizationCommand = new Command()
+const removeOrganizationCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes an organization")
@@ -208,7 +208,7 @@ function toInputRow(organization: Organization): Record<string, unknown> {
     };
 }
 
-const exportOrganizationCommand = new Command()
+const exportOrganizationCommand = createCommand()
     .name("export")
     .description("Exports an organization to JSON or Markdown, to the standard output or a file")
     .argument("<slug>", "Slug of the organization")
@@ -260,7 +260,7 @@ const exportOrganizationCommand = new Command()
         console.log(format === "json" ? content : renderForDisplay(content, "md"));
     });
 
-const applyOrganizationCommand = new Command()
+const applyOrganizationCommand = createCommand()
     .name("apply")
     .description("Applies a JSON or Markdown file to an existing organization (never creates one)")
     .argument("<file>", "Path to a JSON or Markdown file")
@@ -334,7 +334,7 @@ const applyOrganizationCommand = new Command()
         console.log(chalk.cyan(`✔ - Organization "${updated.slug}" updated from ${filePath}`));
     });
 
-export const organizationCommand = new Command()
+export const organizationCommand = createCommand()
     .name("org")
     .description("Manages organizations")
     .addCommand(createOrganizationCommand)

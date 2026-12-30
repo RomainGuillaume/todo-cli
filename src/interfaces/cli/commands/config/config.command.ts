@@ -1,4 +1,4 @@
-import { Command } from "commander";
+import { createCommand } from "../../utils/command-factory.js";
 import { existsSync } from "node:fs";
 import { initializeConfig } from "../../../../infrastructure/adapters/config/default.js";
 import { ConfigService } from "../../../../infrastructure/adapters/config/config.service.js";
@@ -14,11 +14,11 @@ const mask = (value: string | undefined): string | undefined =>
  *
  * No database is required.
  */
-export const configCommand = new Command()
+export const configCommand = createCommand()
 	.name("config")
 	.description("Manages the CLI configuration")
 	.addCommand(
-		new Command()
+		createCommand()
 			.name("show")
 			.description("Displays the resolved configuration")
 			.action(() => {
@@ -37,7 +37,7 @@ export const configCommand = new Command()
 			}),
 	)
 	.addCommand(
-		new Command()
+		createCommand()
 			.name("init")
 			.description("Creates the default configuration file")
 			.action(async () => {

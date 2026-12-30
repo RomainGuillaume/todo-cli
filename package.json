@@ -1,7 +1,7 @@
 {
   "name": "teapot",
   "version": "1.0.0",
-  "description": "Teapot - gestion de tickets en Markdown via CLI Node.js",
+  "description": "Teapot - Markdown-based ticket management via a Node.js CLI",
   "main": "dist/index.js",
   "type": "module",
   "bin": {

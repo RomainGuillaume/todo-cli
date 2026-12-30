@@ -1,7 +1,7 @@
 import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {input, select} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -170,7 +170,7 @@ async function resolveOrganizationForCreate(
     return organizations[0];
 }
 
-const createUserCommand = new Command()
+const createUserCommand = createCommand()
     .name("add")
     .description("Creates a user")
     .argument("[input]", "Inline JSON, or a path to a JSON/Markdown file, used instead of the interactive prompts")
@@ -232,7 +232,7 @@ const createUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${user.name}" saved`));
     });
 
-const listUserCommand = new Command()
+const listUserCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists users")
@@ -250,7 +250,7 @@ const listUserCommand = new Command()
         await renderUsers(data, options);
     });
 
-const showUserCommand = new Command()
+const showUserCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
     .description("Shows a user's details")
@@ -272,7 +272,7 @@ const showUserCommand = new Command()
         await renderUsers([user], options);
     });
 
-const removeUserCommand = new Command()
+const removeUserCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes a user")
@@ -310,7 +310,7 @@ function toInputRow(user: User): Record<string, unknown> {
     };
 }
 
-const exportUserCommand = new Command()
+const exportUserCommand = createCommand()
     .name("export")
     .description("Exports a user to JSON or Markdown, to the standard output or a file")
     .argument("<idOrName>", "Id or name of the user")
@@ -359,7 +359,7 @@ const exportUserCommand = new Command()
         console.log(format === "json" ? content : renderForDisplay(content, "md"));
     });
 
-const applyUserCommand = new Command()
+const applyUserCommand = createCommand()
     .name("apply")
     .description("Applies a JSON or Markdown file to an existing user (never creates one)")
     .argument("<file>", "Path to a JSON or Markdown file")
@@ -430,7 +430,7 @@ const applyUserCommand = new Command()
         console.log(chalk.cyan(`✔ - User "${updated.name}" updated from ${filePath}`));
     });
 
-export const userCommand = new Command()
+export const userCommand = createCommand()
     .name("user")
     .description("Manages users")
     .addCommand(createUserCommand)

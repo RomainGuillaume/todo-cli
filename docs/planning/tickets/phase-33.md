@@ -1,6 +1,6 @@
 # Phase 33 — Aide (`--help`) homogène et stylée
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** refacto
 **Niveau :** moyen · **Rapport :** `../reports/phase-33.md`
 
@@ -56,12 +56,12 @@ plutôt que l'inverse.
 | 3 | Uniformiser les descriptions en anglais, style par verbe d'action | `ticket.command.ts`, `ticket-type.command.ts`, `status.command.ts`, `version.command.ts` | Exécution manuelle |
 
 ## Critères d'acceptation
-- [ ] `tea --help` affiche toutes les descriptions en anglais, avec des couleurs et un espacement cohérents.
-- [ ] `tea user --help`, `tea ticket --help`, `tea type --help` ont le même rendu visuel (couleurs, espacement)
+- [x] `tea --help` affiche toutes les descriptions en anglais, avec des couleurs et un espacement cohérents.
+- [x] `tea user --help`, `tea ticket --help`, `tea type --help` ont le même rendu visuel (couleurs, espacement)
   que `tea --help`.
-- [ ] `tea ticket cat --help` montre clairement l'argument `<id>` et les options `--format`/`--output` avec leur
+- [x] `tea ticket cat --help` montre clairement l'argument `<id>` et les options `--format`/`--output` avec leur
   description, dans le même style que les autres commandes `cat`.
-- [ ] Aucune commande du projet n'instancie plus `new Command()` directement en dehors de
+- [x] Aucune commande du projet n'instancie plus `new Command()` directement en dehors de
   `command-factory.ts`.
 
 ## Vérification

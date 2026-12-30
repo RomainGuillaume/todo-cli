@@ -1,7 +1,7 @@
 import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
-import {Command} from "commander";
+import {createCommand} from "../../utils/command-factory.js";
 import {select, input, confirm} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
@@ -268,9 +268,9 @@ async function hasLinkedTickets(_ticketTypeId: Id): Promise<boolean> {
     return false;
 }
 
-const createTicketTypeCommand = new Command()
+const createTicketTypeCommand = createCommand()
     .name("add")
-    .description("Crée un type de ticket avec ses champs")
+    .description("Creates a ticket type with its fields")
     .action(async () => {
         const db = DbContext.get();
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db);
@@ -343,10 +343,10 @@ const createTicketTypeCommand = new Command()
         console.log(chalk.cyan(`✔ - Ticket type "${name}" (${parent.slug}) saved`));
     });
 
-const listTicketTypeCommand = new Command()
+const listTicketTypeCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
-    .description("Liste les types de tickets")
+    .description("Lists ticket types")
     .option("--format <format>", "Output format: table, json, markdown or md")
     .option("--json", "Shorthand for --format json")
     .option("--md", "Shorthand for --format md")
@@ -370,10 +370,10 @@ const listTicketTypeCommand = new Command()
         await renderRows(types.map(type => toDisplayRow(type, fieldCountByTicketTypeId)), TICKET_TYPE_COLUMNS, options);
     });
 
-const showTicketTypeCommand = new Command()
+const showTicketTypeCommand = createCommand()
     .name("cat")
     .aliases(["show", "detail"])
-    .description("Affiche le détail d'un type de ticket")
+    .description("Shows a ticket type's details")
     .argument("<slug>", "Slug of the ticket type")
     .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
     .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
@@ -418,10 +418,10 @@ const showTicketTypeCommand = new Command()
         await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
     });
 
-const removeTicketTypeCommand = new Command()
+const removeTicketTypeCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
-    .description("Supprime un type de ticket")
+    .description("Removes a ticket type")
     .argument("<slug>", "Slug of the ticket type")
     .option("--organization <slug>", "Disambiguates the ticket type by its organization's slug")
     .option("--project <slug>", "Disambiguates the ticket type by its project's slug")
@@ -508,7 +508,7 @@ async function promptNewField(): Promise<Omit<CreateTicketField, "ticketTypeId">
     return {label, required, type: fieldType, content: {_value: defaultValue}};
 }
 
-const updateTicketTypeCommand = new Command()
+const updateTicketTypeCommand = createCommand()
     .name("update")
     .description("Updates an existing ticket type's name and/or color")
     .argument("<slug>", "Slug of the ticket type")
@@ -568,7 +568,7 @@ const updateTicketTypeCommand = new Command()
         console.log(chalk.cyan(`✔ - Ticket type "${updated.slug}" updated`));
     });
 
-const addTicketTypeFieldCommand = new Command()
+const addTicketTypeFieldCommand = createCommand()
     .name("add")
     .description("Adds a field to an existing ticket type, propagating it to its existing tickets")
     .argument("<slug>", "Slug of the ticket type")
@@ -611,7 +611,7 @@ const addTicketTypeFieldCommand = new Command()
         }
     });
 
-const removeTicketTypeFieldCommand = new Command()
+const removeTicketTypeFieldCommand = createCommand()
     .name("rm")
     .aliases(["delete", "erase"])
     .description("Removes a field from an existing ticket type, propagating the removal to its existing tickets")
@@ -655,7 +655,7 @@ const removeTicketTypeFieldCommand = new Command()
         console.log(chalk.cyan(`✔ - Field "${field.label}" removed from type "${type.slug}"`));
     });
 
-const ticketTypeFieldCommand = new Command()
+const ticketTypeFieldCommand = createCommand()
     .name("field")
     .description("Manages a ticket type's fields")
     .addCommand(addTicketTypeFieldCommand)
@@ -708,7 +708,7 @@ function toFieldExportRow(field: TicketField): Record<string, unknown> {
     };
 }
 
-const exportTicketTypeCommand = new Command()
+const exportTicketTypeCommand = createCommand()
     .name("export")
     .description("Exports a ticket type to JSON or Markdown, to the standard output or a file")
     .argument("<slug>", "Slug of the ticket type")
@@ -770,7 +770,7 @@ const exportTicketTypeCommand = new Command()
         console.log(format === "json" ? content : renderForDisplay(content, "md"));
     });
 
-const applyTicketTypeCommand = new Command()
+const applyTicketTypeCommand = createCommand()
     .name("apply")
     .description("Applies a JSON or Markdown file to an existing ticket type (never creates one)")
     .argument("<file>", "Path to a JSON or Markdown file")
@@ -898,9 +898,9 @@ const applyTicketTypeCommand = new Command()
         console.log(chalk.cyan(`✔ - Ticket type "${type.slug}" updated from ${filePath}`));
     });
 
-export const ticketTypeCommand = new Command()
+export const ticketTypeCommand = createCommand()
     .name("type")
-    .description("Gère les types de tickets")
+    .description("Manages ticket types")
     .arguments("[name:string]")
     .action(async () => {
         const db = DbContext.get();
