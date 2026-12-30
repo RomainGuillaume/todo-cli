@@ -1,6 +1,6 @@
 # Phase 42 — `ActingUserPort` et adaptateur CLI (ADR-0007)
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-42.md`
 
@@ -37,10 +37,10 @@ l'abstraction et son adaptateur ; aucun repository ne la consomme encore (Phases
 | 2 | Créer l'adaptateur CLI | `src/infrastructure/adapters/acting-user/cli-acting-user.adapter.ts` (nouveau, + `.test.ts`) | Test unitaire |
 
 ## Critères d'acceptation
-- [ ] `ActingUserPort.getCurrentUserId()` existe, typé `Id | null`.
-- [ ] L'adaptateur CLI retourne `currentUserId` de la config quand défini, `null` sinon.
-- [ ] Aucun repository/commande existant n'est modifié par ce ticket (aucune régression possible).
-- [ ] Tous les tests existants passent.
+- [x] `ActingUserPort.getCurrentUserId()` existe, typé `Id | null`.
+- [x] L'adaptateur CLI retourne `currentUserId` de la config quand défini, `null` sinon.
+- [x] Aucun repository/commande existant n'est modifié par ce ticket (aucune régression possible).
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test
