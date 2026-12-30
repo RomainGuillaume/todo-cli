@@ -9,6 +9,10 @@ import {HookNameEnum} from "../vars/hooks-name.js";
 import {hasExistingConfiguration} from "../utils/config-detection.js";
 import {runInitWizard} from "../commands/init/init.command.js";
 
+/**
+ *
+ * @param program
+ */
 export function installDbReadyHook(program: Command): void {
     program.hook(HookNameEnum.PRE_ACTION, async (_, action) => {
         for (let command: Command | null = action; command; command = command.parent) {

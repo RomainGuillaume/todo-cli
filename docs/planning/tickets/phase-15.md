@@ -1,6 +1,6 @@
 # Phase 15 — Entité et persistance Status
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [4](../lots/lot-4-types-statuts-tickets.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-15.md`
 

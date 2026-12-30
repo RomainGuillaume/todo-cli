@@ -192,11 +192,11 @@ export async function runInitWizard(configService: ConfigService): Promise<void>
             new ProjectRepository(repositoryLogger, db),
         );
 
-        const {user, projects} = await applyTemplate.execute({organizationName, userName, projectNames});
+        const {organization, user, projects} = await applyTemplate.execute({organizationName, userName, projectNames});
 
         const createTicketType = new CreateTicketTypeWithFieldsUseCase(new TicketTypeRepository(repositoryLogger, db));
         for (const ticketType of TICKET_TYPE_TEMPLATES[ticketTypeTemplate]) {
-            await createTicketType.execute(ticketType);
+            await createTicketType.execute({...ticketType, organizationId: organization.id});
         }
 
         await persist({currentUserId: user.id, ticketTypeTemplate});

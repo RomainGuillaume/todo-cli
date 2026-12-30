@@ -10,6 +10,7 @@ import {NotFoundException} from "../../../../core/errors/resource/not-found.exce
 import {DeletationFailureException} from "../../../../core/errors/resource/deletation-failure.exception.js";
 import {UpdateFailureException} from "../../../../core/errors/resource/update-failure.exception.js";
 import {CreationFailureException} from "../../../../core/errors/resource/creation-failure.exception.js";
+import {assertExactlyOneScope} from "../../../../core/validators/exactly-one-scope.validator.js";
 import type {IDbPort} from "../../../../core/ports/database/db-port.interface.js";
 import {ticketTypeTableName} from "../models/ticket-type/ticket-type.model.js";
 import {
@@ -145,6 +146,8 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
      * @throws {CreationFailureException} When the insert returns no row.
      */
     public async create(value: CreateTicketType): Promise<TicketType> {
+        assertExactlyOneScope(value, ticketTypeTableName);
+
         this.logger.debug(`Creating ${ticketTypeTableName}`, {table: ticketTypeTableName, value});
 
         try {
@@ -188,6 +191,8 @@ export class TicketTypeRepository implements TicketTypeRepositoryPort {
      * @throws {UpdateFailureException} When no ticket type matches the given id.
      */
     public async update(id: Id, value: UpdateTicketType): Promise<TicketType> {
+        assertExactlyOneScope(value, ticketTypeTableName);
+
         this.logger.debug(`Updating ${ticketTypeTableName}`, {table: ticketTypeTableName, id, value});
 
         try {

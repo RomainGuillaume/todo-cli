@@ -1,6 +1,6 @@
 # Phase 18 — Commandes CLI Ticket : création et lecture
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [4](../lots/lot-4-types-statuts-tickets.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-18.md`
 

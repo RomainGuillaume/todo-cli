@@ -1,0 +1,459 @@
+import {Command} from "commander";
+import {select, input, confirm} from "@inquirer/prompts";
+import chalk from "chalk";
+import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
+import {DbContext} from "../../../../infrastructure/databases/db-context.js";
+import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
+import {ProjectRepository} from "../../../../infrastructure/databases/sqlite/repositories/project.repository.js";
+import {TicketTypeRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket-type.repository.js";
+import {StatusRepository} from "../../../../infrastructure/databases/sqlite/repositories/status.repository.js";
+import {
+    TicketFieldRepository
+} from "../../../../infrastructure/databases/sqlite/repositories/ticket-field.repository.js";
+import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
+import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
+import {resolveCurrentProject} from "../../utils/current-project.js";
+import {formatRows, writeOutput, type OutputFormat} from "../../utils/output-formatter.js";
+import {parseFilterOption} from "../../utils/filter-parser.js";
+import {applyFilters} from "../../utils/apply-filters.js";
+import type {Id} from "../../../../core/data/id.type.js";
+import type {Project} from "../../../../core/entities/project/project.entity.js";
+import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type.entity.js";
+import type {Status} from "../../../../core/entities/status/status.entity.js";
+import type {TicketField} from "../../../../core/entities/ticket-field/ticket-field.entity.js";
+import type {Ticket} from "../../../../core/entities/ticket/ticket.entity.js";
+import type {TicketFieldValues} from "../../../../core/entities/ticket/ticket-field-values.type.js";
+import type {UpdateTicket} from "../../../../core/entities/ticket/update/update-ticket.entity.js";
+import {TicketFieldTypeEnum} from "../../../../core/entities/ticket-field/ticket-field-type.enum.js";
+import {TicketTypeColorEnum} from "../../../../core/entities/ticket-type/ticket-type-color.enum.js";
+
+const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
+    [TicketTypeColorEnum.RED]: "🟥",
+    [TicketTypeColorEnum.ORANGE]: "🟧",
+    [TicketTypeColorEnum.YELLOW]: "🟨",
+    [TicketTypeColorEnum.GREEN]: "🟩",
+    [TicketTypeColorEnum.BLUE]: "🟦",
+    [TicketTypeColorEnum.PURPLE]: "🟪",
+    [TicketTypeColorEnum.BROWN]: "🟫",
+    [TicketTypeColorEnum.WHITE]: "⬜",
+    [TicketTypeColorEnum.BLACK]: "⬛",
+};
+
+const TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt"];
+
+type ListOptions = {
+    format?: OutputFormat;
+    output?: string;
+    filter?: string;
+    project?: string;
+};
+
+type ShowOptions = {
+    format?: OutputFormat;
+    output?: string;
+    project?: string;
+};
+
+/**
+ * Whether an organization/project-scoped row (ticket type, status) is
+ * visible from a given project: either attached to that exact project, or
+ * to the organization it belongs to (ADR-0003).
+ * @param scoped - The organization/project rattachment to check.
+ * @param project - The project to check visibility from.
+ * @returns Whether the scoped row is usable by that project.
+ */
+function isVisibleFromProject(scoped: {organizationId: Id | null; projectId: Id | null}, project: Project): boolean {
+    if (scoped.projectId !== null) {
+        return scoped.projectId === project.id;
+    }
+
+    return scoped.organizationId === project.organizationId;
+}
+
+/**
+ * Projects a ticket entity into a flat, displayable row.
+ * @param ticket - The ticket to project.
+ * @param types - The known ticket types, used to resolve `ticketTypeId`.
+ * @param statuses - The known statuses, used to resolve `statusId`.
+ * @returns The displayable row.
+ */
+function toDisplayRow(ticket: Ticket, types: TicketType[], statuses: Status[]): Record<string, unknown> {
+    const type = types.find(candidate => candidate.id === ticket.ticketTypeId);
+    const status = statuses.find(candidate => candidate.id === ticket.statusId);
+
+    return {
+        type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
+        id: ticket.id,
+        status: status ? `${status.icon} ${status.name}` : ticket.statusId,
+        title: ticket.title,
+        createdAt: ticket.createdAt.toISOString().slice(0, 10),
+    };
+}
+
+/**
+ * Filters, formats and renders already-projected rows, either to the
+ * standard output or to a file.
+ * @param rows - The rows to render.
+ * @param columns - The columns to display, in order.
+ * @param options - Rendering options (format, output file, filter).
+ */
+async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions): Promise<void> {
+    let filteredRows = rows;
+
+    if (options.filter) {
+        const parsed = parseFilterOption(options.filter);
+
+        if (!parsed.ok) {
+            console.error(chalk.red(`Error: ${parsed.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
+        filteredRows = applyFilters(filteredRows, parsed.filters);
+    }
+
+    const content = formatRows(filteredRows, columns, {format: options.format});
+
+    if (options.output) {
+        await writeOutput(content, options.output);
+        console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+        return;
+    }
+
+    console.log(content);
+}
+
+/**
+ * Renders a ticket's detail as Markdown, loosely inspired by
+ * `exemples/TestExemple.md` (summary table, "Content" section, one
+ * section per child relation) — not a character-for-character
+ * reproduction, per the ticket's acceptance criteria.
+ * @param ticket - The ticket to render.
+ * @param type - The ticket's type.
+ * @param status - The ticket's status.
+ * @param fields - The ticket type's declared fields, used to resolve field labels.
+ * @param children - The ticket's children, grouped by relation name.
+ * @returns The Markdown document.
+ */
+function renderTicketMarkdown(
+    ticket: Ticket,
+    type: TicketType | undefined,
+    status: Status | undefined,
+    fields: TicketField[],
+    children: {relationName: string; ticket: Ticket}[],
+): string {
+    const lines: string[] = [];
+
+    lines.push(`| **Type** | ${type ? `${COLOR_EMOJI[type.color]} ${type.name}` : ticket.ticketTypeId} |`);
+    lines.push("|---|---|");
+    lines.push(`| **ID** | \`${ticket.id}\` |`);
+    lines.push(`| **Status** | ${status ? `${status.icon} ${status.name}` : ticket.statusId} |`);
+    lines.push(`| **Title** | ${ticket.title} |`);
+
+    for (const [key, value] of Object.entries(ticket.fields)) {
+        const field = fields.find(candidate => candidate.name === key);
+        lines.push(`| **${field?.label ?? key}** | ${String(value)} |`);
+    }
+
+    lines.push("");
+    lines.push("##### Content");
+    lines.push("");
+    lines.push(ticket.content || "_No content_");
+
+    const relationNames = [...new Set(children.map(child => child.relationName))];
+
+    for (const relationName of relationNames) {
+        lines.push("");
+        lines.push(`##### ${relationName}`);
+        lines.push("");
+
+        for (const child of children.filter(candidate => candidate.relationName === relationName)) {
+            lines.push(`- \`${child.ticket.id}\` ${child.ticket.title}`);
+        }
+    }
+
+    return lines.join("\n");
+}
+
+export const createTicketCommand = new Command()
+    .name("add")
+    .description("Crée un ticket")
+    .option("--project <slug>", "Slug of the project to create the ticket in")
+    .action(async (options: {project?: string}) => {
+        const db = DbContext.get();
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const createTicket = new CreateTicketUseCase(ticketRepository);
+
+        const project = await resolveCurrentProject(projectRepository, options.project);
+
+        if (!project) {
+            return;
+        }
+
+        const {data: allTypes} = await ticketTypeRepository.find();
+        const types = allTypes.filter(type => isVisibleFromProject(type, project));
+
+        if (types.length === 0) {
+            console.error(chalk.red('Error: no ticket type visible from this project. Create one with "tea type add".'));
+            process.exitCode = 1;
+            return;
+        }
+
+        const type = await select({
+            message: "Which type of ticket?",
+            choices: types.map(candidate => ({name: `${COLOR_EMOJI[candidate.color]} ${candidate.name}`, value: candidate})),
+        });
+
+        const title = (await input({
+            message: "What's the title?",
+            validate: value => value.trim().length > 0 || "A title is required",
+        })).trim();
+
+        const content = await input({message: "What's the content? (optional)"});
+
+        const {data: allFields} = await ticketFieldRepository.find();
+        const fieldsForType = allFields.filter(field => field.ticketTypeId === type.id);
+
+        const fields: TicketFieldValues = {};
+
+        for (const field of fieldsForType) {
+            const label = `${field.label}${field.required ? "" : " (optional)"}`;
+
+            if (field.type === TicketFieldTypeEnum.BOOLEAN) {
+                fields[field.name] = await confirm({message: label, default: false});
+                continue;
+            }
+
+            const value = await input({
+                message: label,
+                validate: value => field.required
+                    ? (value.trim().length > 0 || "This field is required")
+                    : true,
+            });
+
+            if (value.trim() !== "") {
+                fields[field.name] = field.type === TicketFieldTypeEnum.NUMBER ? Number(value) : value;
+            }
+        }
+
+        const {data: allStatuses} = await statusRepository.find();
+        const statuses = allStatuses.filter(status => isVisibleFromProject(status, project));
+
+        if (statuses.length === 0) {
+            console.error(chalk.red('Error: no status visible from this project. Create one with "tea status add".'));
+            process.exitCode = 1;
+            return;
+        }
+
+        const status = await select({
+            message: "What's the initial status?",
+            choices: statuses.map(candidate => ({name: `${candidate.icon} ${candidate.name}`, value: candidate})),
+        });
+
+        const ticket = await createTicket.execute({
+            projectId: project.id,
+            ticketTypeId: type.id,
+            statusId: status.id,
+            title,
+            content,
+            fields,
+        });
+
+        console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
+    });
+
+export const listTicketCommand = new Command()
+    .name("ls")
+    .aliases(["all", "list"])
+    .description("Liste les tickets")
+    .argument("[types]", "Comma-separated list of ticket type slugs to filter by, e.g. \"epic,us\"")
+    .option("--project <slug>", "Slug of the project to list tickets from")
+    .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .option("--filter <expression>", "Filters rows, e.g. \"title=Bug\"")
+    .action(async (types: string | undefined, options: ListOptions) => {
+        const db = DbContext.get();
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db);
+
+        const project = await resolveCurrentProject(projectRepository, options.project);
+
+        if (!project) {
+            return;
+        }
+
+        const {data: allTickets} = await ticketRepository.find();
+        const {data: allTypes} = await ticketTypeRepository.find();
+        const {data: allStatuses} = await statusRepository.find();
+
+        let tickets = allTickets.filter(ticket => ticket.projectId === project.id);
+
+        if (types) {
+            const typeSlugs = types.split(",").map(slug => slug.trim()).filter(Boolean);
+            const matchingTypeIds = new Set(
+                allTypes.filter(type => typeSlugs.includes(type.slug)).map(type => type.id),
+            );
+            tickets = tickets.filter(ticket => matchingTypeIds.has(ticket.ticketTypeId));
+        }
+
+        await renderRows(tickets.map(ticket => toDisplayRow(ticket, allTypes, allStatuses)), TICKET_COLUMNS, options);
+    });
+
+export const showTicketCommand = new Command()
+    .name("cat")
+    .aliases(["show", "detail"])
+    .description("Affiche le détail d'un ticket")
+    .argument("<id>", "Identifier of the ticket")
+    .option("--format <format>", "Output format: table, json, markdown or md")
+    .option("--output <file>", "Writes the output to a file instead of the standard output")
+    .action(async (id: string, options: ShowOptions) => {
+        const db = DbContext.get();
+        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+        const ticket = await ticketRepository.findOne(Number(id));
+
+        if (!ticket) {
+            console.error(chalk.red(`Error: no ticket found with id "${id}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const [type, status, {data: fields}, children] = await Promise.all([
+            ticketTypeRepository.findOne(ticket.ticketTypeId),
+            statusRepository.findOne(ticket.statusId),
+            ticketFieldRepository.find(),
+            ticketRepository.listChildren(ticket.id),
+        ]);
+
+        if (options.format === "markdown" || options.format === "md") {
+            const content = renderTicketMarkdown(
+                ticket,
+                type ?? undefined,
+                status ?? undefined,
+                fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
+                children,
+            );
+
+            if (options.output) {
+                await writeOutput(content, options.output);
+                console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+                return;
+            }
+
+            console.log(content);
+            return;
+        }
+
+        const row = {
+            type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
+            id: ticket.id,
+            status: status ? `${status.icon} ${status.name}` : ticket.statusId,
+            title: ticket.title,
+            content: ticket.content,
+            fields: ticket.fields,
+            children: children.map(child => `${child.relationName}:${child.ticket.id}`).join(", "),
+        };
+
+        await renderRows([row], Object.keys(row), {format: options.format, output: options.output});
+    });
+
+export const updateTicketCommand = new Command()
+    .name("update")
+    .description("Met à jour un ticket (titre, contenu, champs custom, status), chaque champ est optionnel")
+    .argument("<id>", "Identifier of the ticket")
+    .action(async (id: string) => {
+        const db = DbContext.get();
+        const ticketRepository = new TicketRepository(new Logger("repository"), db);
+        const projectRepository = new ProjectRepository(new Logger("repository"), db);
+        const statusRepository = new StatusRepository(new Logger("repository"), db);
+        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+        const updateTicket = new UpdateTicketUseCase(ticketRepository);
+
+        const ticket = await ticketRepository.findOne(Number(id));
+
+        if (!ticket) {
+            console.error(chalk.red(`Error: no ticket found with id "${id}"`));
+            process.exitCode = 1;
+            return;
+        }
+
+        const project = await projectRepository.get(ticket.projectId);
+
+        const patch: UpdateTicket = {};
+
+        const title = await input({message: `Title (leave empty to keep "${ticket.title}")`});
+        if (title.trim() !== "") {
+            patch.title = title.trim();
+        }
+
+        const content = await input({message: `Content (leave empty to keep it unchanged)`});
+        if (content.trim() !== "") {
+            patch.content = content;
+        }
+
+        const {data: allFields} = await ticketFieldRepository.find();
+        const fieldsForType = allFields.filter(field => field.ticketTypeId === ticket.ticketTypeId);
+
+        if (fieldsForType.length > 0) {
+            const fields: TicketFieldValues = {...ticket.fields};
+            let fieldsChanged = false;
+
+            for (const field of fieldsForType) {
+                const current = ticket.fields[field.name];
+
+                if (field.type === TicketFieldTypeEnum.BOOLEAN) {
+                    const value = await confirm({message: field.label, default: Boolean(current)});
+                    if (value !== current) {
+                        fields[field.name] = value;
+                        fieldsChanged = true;
+                    }
+                    continue;
+                }
+
+                const value = await input({
+                    message: `${field.label} (leave empty to keep "${current ?? ""}")`,
+                });
+
+                if (value.trim() !== "") {
+                    fields[field.name] = field.type === TicketFieldTypeEnum.NUMBER ? Number(value) : value;
+                    fieldsChanged = true;
+                }
+            }
+
+            if (fieldsChanged) {
+                patch.fields = fields;
+            }
+        }
+
+        const {data: allStatuses} = await statusRepository.find();
+        const statuses = allStatuses.filter(status => isVisibleFromProject(status, project));
+        const currentStatus = statuses.find(status => status.id === ticket.statusId);
+
+        const status = await select({
+            message: "Status",
+            choices: statuses.map(candidate => ({
+                name: `${candidate.icon} ${candidate.name}${candidate.id === ticket.statusId ? " (current)" : ""}`,
+                value: candidate,
+            })),
+            default: currentStatus,
+        });
+
+        if (status.id !== ticket.statusId) {
+            patch.statusId = status.id;
+        }
+
+        const updated = await updateTicket.execute(ticket.id, patch);
+
+        console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated`));
+    });
+
+

@@ -1,6 +1,6 @@
 # Phase 14 — Commandes `todo type ls/cat/rm` avec formats et filtres
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [4](../lots/lot-4-types-statuts-tickets.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-14.md`
 
