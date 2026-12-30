@@ -51,10 +51,12 @@ existe déjà au niveau de la table `ticket_relation`/`relation_name`)
 - **`children` → `relation`** : la base de données utilise déjà `ticket_relation`/`relation_name` (ADR-0003) ; seul
   le code applicatif a divergé (`TicketChild`, `addChild`/`removeChild`/`listChildren`,
   `CreateTicketChild`, le champ `children` sur `Ticket`/`CreateTicket`/`UpdateTicket`, la colonne `children` de
-  `ticket.command.ts`). 17 fichiers concernés (confirmé par recherche) : trop pour un seul ticket
-  (`workflow-templates` : un ticket reste petit) → scindé en un ticket « cœur » (entités/ports/repositories/
-  use-cases, Phase 34) et un ticket « interface » fusionné avec le nouveau format d'affichage (Phase 35, qui
-  touche de toute façon les mêmes fichiers CLI).
+  `ticket.command.ts`). 17 fichiers concernés (confirmé par recherche) : au-delà du repère « ticket petit »
+  (`workflow-templates`), mais un renommage pur ne doit **pas** être scindé entre domaine et CLI dans deux
+  tickets séparés — cela laisserait le projet dans un état qui ne compile pas entre les deux (le CLI consomme
+  `children` du domaine), donc un ticket dont `npm run build` échouerait. La Phase 34 fait le renommage complet
+  en une seule fois (zéro changement de comportement, juste des noms) ; la Phase 35, qui dépend d'elle, ajoute le
+  nouveau format d'affichage par-dessus un vocabulaire déjà cohérent.
 - **Fields absents de `ticket ls`** : confirmé, `TICKET_COLUMNS` (`ticket.command.ts`) ne contient pas `fields`,
   contrairement à `cat` qui les affiche déjà (en JSON brut). `ticket-type ls` affiche déjà un total de fields,
   mais sous la forme `(N fields;)` à parenthèses — à aligner sur le nouveau format sans parenthèses (Phase 35),
@@ -100,7 +102,7 @@ existe déjà au niveau de la table `ticket_relation`/`relation_name`)
 
 | Phase | Titre | Dépend de | Niveau (simple / difficile) |
 |---|---|---|---|
-| 34 | Renommage `children` → `relation` dans le domaine (entités, ports, repositories, use-cases) | — | simple |
+| 34 | Renommage complet `children` → `relation` (domaine, persistance et CLI, sans changement de comportement) | — | simple |
 | 35 | `ticket ls`/`cat` et `type ls` : fields toujours affichés (même vides), nouveau format sans parenthèses pour fields et relations | Phase 34 | moyen |
 | 36 | `tea type` sans sous-commande affiche l'aide (suppression de l'action résiduelle) | — | simple |
 | 37 | CI GitHub Actions : exécution des tests unitaires (vitest) sur push/PR | — | simple |
