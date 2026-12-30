@@ -16,6 +16,7 @@ import {
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
 import {resolveCurrentProject, resolveTicketListScope} from "../../utils/current-project.js";
+import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {OrganizationRepository} from "../../../../infrastructure/databases/sqlite/repositories/organization.repository.js";
 import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatFieldValues, formatList, type OutputFormat} from "../../utils/output-formatter.js";
@@ -147,9 +148,10 @@ function toDisplayRow(
  * @param rows - The rows to render.
  * @param columns - The columns to display, in order.
  * @param options - Rendering options (format, output file, filter).
+ * @param defaultFormat - Persisted default format, only passed by the listing commands.
  */
-async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions): Promise<void> {
-    const resolved = resolveOutputFormat(options);
+async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+    const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
         console.error(chalk.red(`Error: ${resolved.error}`));
@@ -493,6 +495,7 @@ export const listTicketCommand = createCommand()
             )),
             TICKET_COLUMNS,
             options,
+            loadDefaultOutputFormat(),
         );
     });
 

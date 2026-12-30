@@ -16,6 +16,7 @@ import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type Out
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createUserInputSchema, updateUserInputSchema} from "../../../../core/entities/user/user.input-schema.js";
 
@@ -48,9 +49,10 @@ function toDisplayRow(user: User): Record<string, unknown> {
  * output or to a file.
  * @param users - The users to render.
  * @param options - Rendering options (format, output file, filter).
+ * @param defaultFormat - Persisted default format, only passed by the listing commands.
  */
-async function renderUsers(users: User[], options: ListOptions): Promise<void> {
-    const resolved = resolveOutputFormat(options);
+async function renderUsers(users: User[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+    const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
         console.error(chalk.red(`Error: ${resolved.error}`));
@@ -247,7 +249,7 @@ const listUserCommand = createCommand()
 
         const {data} = await userRepository.find();
 
-        await renderUsers(data, options);
+        await renderUsers(data, options, loadDefaultOutputFormat());
     });
 
 const showUserCommand = createCommand()

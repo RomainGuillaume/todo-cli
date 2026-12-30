@@ -173,9 +173,14 @@ export type FormatOptions = {
  * with a shorthand, or both shorthands together, is an explicit error
  * rather than a silent priority.
  * @param options - The raw command options.
+ * @param defaultFormat - The persisted `defaultOutputFormat` preference. Used only when none of
+ * `--format`, `--json` and `--md` was provided: an explicit format always wins (ADR-0002 addendum, Lot 6.1).
  * @returns The resolved format (possibly `undefined`, meaning the command's default), or an error message.
  */
-export function resolveOutputFormat(options: FormatOptions): {ok: true; format?: OutputFormat} | {ok: false; error: string} {
+export function resolveOutputFormat(
+	options: FormatOptions,
+	defaultFormat?: OutputFormat,
+): {ok: true; format?: OutputFormat} | {ok: false; error: string} {
 	const provided = [
 		options.format ? `--format ${options.format}` : null,
 		options.json ? "--json" : null,
@@ -194,5 +199,5 @@ export function resolveOutputFormat(options: FormatOptions): {ok: true; format?:
 		return {ok: true, format: "md"};
 	}
 
-	return {ok: true, format: options.format as OutputFormat | undefined};
+	return {ok: true, format: (options.format as OutputFormat | undefined) ?? defaultFormat};
 }

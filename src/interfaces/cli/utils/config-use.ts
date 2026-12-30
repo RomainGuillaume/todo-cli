@@ -30,7 +30,7 @@ const fail = (error: string): ConfigUsePlan => ({ok: false, error});
  * - `--project <slug>` also aligns `currentOrganizationSlug` on the project's organization.
  * - `--organization <slug>` clears `currentProjectSlug` when the selected project does not
  *   belong to that organization.
- * - The value `none` clears the matching preference.
+ * - The value `none` clears the matching preference (project, organization and format).
  * @param options - The `--project`, `--organization` and `--format` values.
  * @param current - The preferences currently persisted.
  * @param organizations - The existing organizations.
@@ -49,9 +49,11 @@ export function planConfigUse(
 
     const patch: Partial<ConfigUsePatch> = {};
 
-    if (options.format !== undefined) {
+    if (options.format === CLEAR_PREFERENCE_VALUE) {
+        patch.defaultOutputFormat = undefined;
+    } else if (options.format !== undefined) {
         if (!(OUTPUT_FORMATS as readonly string[]).includes(options.format)) {
-            return fail(`invalid format "${options.format}" (expected: ${OUTPUT_FORMATS.join(", ")})`);
+            return fail(`invalid format "${options.format}" (expected: ${OUTPUT_FORMATS.join(", ")}, or none)`);
         }
         patch.defaultOutputFormat = options.format as ConfigUsePatch["defaultOutputFormat"];
     }

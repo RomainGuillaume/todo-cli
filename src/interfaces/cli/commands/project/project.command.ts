@@ -19,6 +19,7 @@ import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type Out
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createProjectInputSchema, updateProjectInputSchema} from "../../../../core/entities/project/project.input-schema.js";
 
@@ -87,9 +88,10 @@ async function toDetailRow(project: Project, projectRepository: ProjectRepositor
  * @param rows - The rows to render.
  * @param columns - The columns to display, in order.
  * @param options - Rendering options (format, output file, filter).
+ * @param defaultFormat - Persisted default format, only passed by the listing commands.
  */
-async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions): Promise<void> {
-    const resolved = resolveOutputFormat(options);
+async function renderRows(rows: Record<string, unknown>[], columns: string[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+    const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
         console.error(chalk.red(`Error: ${resolved.error}`));
@@ -351,7 +353,7 @@ const listProjectCommand = createCommand()
         const {data} = await projectRepository.find();
 
         printCurrentOrganization();
-        await renderRows(data.map(toDisplayRow), PROJECT_COLUMNS, options);
+        await renderRows(data.map(toDisplayRow), PROJECT_COLUMNS, options, loadDefaultOutputFormat());
     });
 
 const showProjectCommand = createCommand()

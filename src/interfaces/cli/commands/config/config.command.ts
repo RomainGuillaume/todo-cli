@@ -64,7 +64,7 @@ export const configCommand = createCommand()
 			.description("Persists CLI preferences (current project/organization, default output format)")
 			.option("--project <slug>", 'Selects the current project ("none" clears it)')
 			.option("--organization <slug>", 'Selects the current organization ("none" clears it)')
-			.option("--format <format>", "Sets the default output format: table, json or md")
+			.option("--format <format>", 'Sets the default output format for listings: table, json or md ("none" clears it)')
 			.action(async (options: ConfigUseOptions) => {
 				const db = DbContext.get();
 				const logger = new Logger("repository");

@@ -14,6 +14,7 @@ import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, type Out
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
+import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createOrganizationInputSchema, updateOrganizationInputSchema} from "../../../../core/entities/organization/organization.input-schema.js";
 
@@ -46,9 +47,10 @@ function toDisplayRow(organization: Organization): Record<string, unknown> {
  * standard output or to a file.
  * @param organizations - The organizations to render.
  * @param options - Rendering options (format, output file, filter).
+ * @param defaultFormat - Persisted default format, only passed by the listing commands.
  */
-async function renderOrganizations(organizations: Organization[], options: ListOptions): Promise<void> {
-    const resolved = resolveOutputFormat(options);
+async function renderOrganizations(organizations: Organization[], options: ListOptions, defaultFormat?: OutputFormat): Promise<void> {
+    const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
         console.error(chalk.red(`Error: ${resolved.error}`));
@@ -123,7 +125,7 @@ const listOrganizationCommand = createCommand()
 
         const {data} = await organizationRepository.find();
 
-        await renderOrganizations(data, options);
+        await renderOrganizations(data, options, loadDefaultOutputFormat());
     });
 
 const showOrganizationCommand = createCommand()

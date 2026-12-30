@@ -1,6 +1,6 @@
 # Phase 40 — Préférence de format de sortie par défaut branchée sur les listings
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-40.md`
 
@@ -43,11 +43,11 @@ commande garde toujours la priorité (ADR-0006 point 7, inchangé).
 | 2 | Brancher la préférence sur les 6 commandes `ls` | `ticket.command.ts`, `ticket-type.command.ts`, `status.command.ts`, `organization.command.ts`, `project.command.ts`, `user.command.ts` | Tests manuels |
 
 ## Critères d'acceptation
-- [ ] `tea config use --format json` puis `tea ls` (sans `--format`/`--json`/`--md`) affiche du JSON.
-- [ ] `tea ls --format table` continue de primer sur la préférence `json`.
-- [ ] Le même comportement s'applique à `type ls`, `status ls`, `org ls`, `project ls`, `user ls`.
-- [ ] `tea cat`/`export` ne sont pas affectés par cette préférence.
-- [ ] Tous les tests existants passent.
+- [x] `tea config use --format json` puis `tea ls` (sans `--format`/`--json`/`--md`) affiche du JSON.
+- [x] `tea ls --format table` continue de primer sur la préférence `json`.
+- [x] Le même comportement s'applique à `type ls`, `status ls`, `org ls`, `project ls`, `user ls`.
+- [x] `tea cat`/`export` ne sont pas affectés par cette préférence.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test

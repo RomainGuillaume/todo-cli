@@ -91,6 +91,13 @@ describe("planConfigUse", () => {
         expect(plan({format: "xml"})).toEqual({ok: false, error: expect.stringContaining('"xml"')});
     });
 
+    it("clears the default format with none", () => {
+        const result = plan({format: "none"});
+
+        expect(result).toEqual({ok: true, patch: {defaultOutputFormat: undefined}});
+        expect(result.ok && "defaultOutputFormat" in result.patch).toBe(true);
+    });
+
     it("persists nothing when one of several options is invalid", () => {
         expect(plan({format: "json", project: "nope"}).ok).toBe(false);
     });

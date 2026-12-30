@@ -146,3 +146,33 @@ it("ls no longer fails with several projects and no selection, and reports unkno
     // An explicit --project never rewrites the persisted preference.
     expect(JSON.parse(readFileSync(join(home, "tea/config.json"), "utf8")).currentProjectSlug).toBe("core");
 });
+
+it("applies the default output format to every ls command, but not to explicit formats nor cat", () => {
+    run("config", "init");
+    run("org", "add", JSON.stringify({name: "Acme"}));
+    run("project", "add", JSON.stringify({name: "Core", organizationSlug: "acme"}));
+    const isJson = (output: string) => Array.isArray(JSON.parse(output));
+    const lists = [["ls"], ["type", "ls"], ["status", "ls"], ["org", "ls"], ["project", "ls"], ["user", "ls"]];
+
+    for (const command of lists) {
+        expect(() => JSON.parse(run(...command)), `${command.join(" ")} defaults to table`).toThrow();
+    }
+
+    run("config", "use", "--format", "json");
+
+    for (const command of lists) {
+        expect(isJson(run(...command)), `${command.join(" ")} follows the preference`).toBe(true);
+    }
+
+    // An explicit format wins over the preference.
+    expect(() => JSON.parse(run("org", "ls", "--format", "table"))).toThrow();
+    // (--md is rendered as a styled table on the standard output, cf. renderForDisplay.)
+    expect(() => JSON.parse(run("org", "ls", "--md"))).toThrow();
+    // cat is not a listing: it keeps its own default (table).
+    expect(() => JSON.parse(run("org", "cat", "acme"))).toThrow();
+    expect(() => JSON.parse(run("project", "cat", "core"))).toThrow();
+
+    run("config", "use", "--format", "none");
+    expect(JSON.parse(readFileSync(join(home, "tea/config.json"), "utf8"))).not.toHaveProperty("defaultOutputFormat");
+    expect(() => JSON.parse(run("org", "ls"))).toThrow();
+});

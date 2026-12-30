@@ -105,6 +105,21 @@ describe("resolveOutputFormat", () => {
 
 		expect(result.ok).toBe(false);
 	});
+
+	it("uses the default format only when no explicit format is given", () => {
+		expect(resolveOutputFormat({}, "json")).toEqual({ok: true, format: "json"});
+		expect(resolveOutputFormat({}, "md")).toEqual({ok: true, format: "md"});
+	});
+
+	it("gives priority to --format, --json and --md over the default format", () => {
+		expect(resolveOutputFormat({format: "table"}, "json")).toEqual({ok: true, format: "table"});
+		expect(resolveOutputFormat({json: true}, "md")).toEqual({ok: true, format: "json"});
+		expect(resolveOutputFormat({md: true}, "json")).toEqual({ok: true, format: "md"});
+	});
+
+	it("still rejects conflicting explicit options when a default format is given", () => {
+		expect(resolveOutputFormat({json: true, md: true}, "table").ok).toBe(false);
+	});
 });
 
 describe("formatListTotals", () => {
