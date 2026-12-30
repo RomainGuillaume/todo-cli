@@ -1,6 +1,6 @@
 # Phase 37 — CI GitHub Actions : exécution des tests unitaires
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** simple · **Rapport :** `../reports/phase-37.md`
 
@@ -31,9 +31,9 @@ données réelle) sur chaque push et chaque pull request.
 | 2 | Vérifier que le job passe réellement sur ce dépôt (push de la branche) | — | Statut vert sur GitHub Actions |
 
 ## Critères d'acceptation
-- [ ] Un fichier de workflow GitHub Actions exécute `npm ci` puis `npm test` sur `push` et `pull_request`.
-- [ ] Le job passe (vert) sur la branche de ce ticket une fois poussé.
-- [ ] Aucune base de données réelle (PostgreSQL) n'est requise par la CI.
+- [x] Un fichier de workflow GitHub Actions exécute `npm ci` puis `npm test` sur `push` et `pull_request`.
+- [x] Le job passe (vert) sur la branche de ce ticket une fois poussé.
+- [x] Aucune base de données réelle (PostgreSQL) n'est requise par la CI.
 
 ## Vérification
     npm test
