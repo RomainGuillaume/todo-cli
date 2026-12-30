@@ -45,9 +45,11 @@ it("runs version and config without opening SQLite or exposing credentials", () 
 
 it("initializes and reopens SQLite for type", () => {
     run("config", "init");
-    expect(run("type")).toBe("[]");
+    // `tea type` alone now prints the help (Phase 36) and no longer opens the database,
+    // so the SQLite open/reopen is exercised through `type ls`.
+    expect(run("type", "ls")).toContain("slug");
     expect(existsSync(join(home, "tea/tea.db"))).toBe(true);
-    expect(run("type")).toBe("[]");
+    expect(run("type", "ls")).toContain("slug");
 });
 
 it("registers the init command", () => {

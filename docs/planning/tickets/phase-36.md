@@ -1,6 +1,6 @@
 # Phase 36 — `tea type` sans sous-commande affiche l'aide
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** bug
 **Niveau :** simple · **Rapport :** `../reports/phase-36.md`
 
@@ -30,11 +30,11 @@ status`/`tea project`/`tea org`, au lieu de dumper brutalement la liste des type
 | 1 | Retirer l'action résiduelle de `ticketTypeCommand` | `ticket-type.command.ts` | Compilation, test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea type` (sans argument) affiche l'aide de la commande, comme `tea user`/`tea status`/`tea project`/`tea
+- [x] `tea type` (sans argument) affiche l'aide de la commande, comme `tea user`/`tea status`/`tea project`/`tea
   org`.
-- [ ] Toutes les sous-commandes de `tea type` (`add`, `ls`, `cat`, `rm`, `update`, `field add`/`rm`, `export`,
+- [x] Toutes les sous-commandes de `tea type` (`add`, `ls`, `cat`, `rm`, `update`, `field add`/`rm`, `export`,
   `apply`) continuent de fonctionner à l'identique.
-- [ ] Aucun test existant ne casse.
+- [x] Aucun test existant ne casse.
 
 ## Vérification
     npm test

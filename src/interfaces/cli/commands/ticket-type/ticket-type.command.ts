@@ -901,16 +901,6 @@ const applyTicketTypeCommand = createCommand()
 export const ticketTypeCommand = createCommand()
     .name("type")
     .description("Manages ticket types")
-    .arguments("[name:string]")
-    .action(async () => {
-        const db = DbContext.get();
-
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db);
-
-        const response = await ticketTypeRepository.find();
-
-        console.log(response.data);
-    })
     .addCommand(createTicketTypeCommand)
     .addCommand(listTicketTypeCommand)
     .addCommand(showTicketTypeCommand)
