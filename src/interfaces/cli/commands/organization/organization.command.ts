@@ -19,6 +19,7 @@ import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-ta
 import {createOrganizationInputSchema, updateOrganizationInputSchema} from "../../../../core/entities/organization/organization.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
@@ -87,6 +88,17 @@ async function renderOrganizations(organizations: Organization[], options: ListO
     console.log(renderForDisplay(content, resolved.format));
 }
 
+/**
+ * Prints an organization's detail, the way `cat` does (Phase 51).
+ * @param organization - The organization to display.
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showOrganizationDetail(organization: Organization, options: Omit<ListOptions, "filter">): Promise<void> {
+    const userRepository = new UserRepository(new Logger("repository"), DbContext.get(), new CliActingUserAdapter());
+
+    await renderOrganizations([organization], options, undefined, await resolveAuditNames(userRepository, organization));
+}
+
 const createOrganizationCommand = createCommand()
     .name("add")
     .description("Creates an organization")
@@ -111,7 +123,7 @@ const createOrganizationCommand = createCommand()
 
         const organization = await createOrganization.execute({name});
 
-        console.log(chalk.cyan(`✔ - Organization "${organization.name}" (${organization.slug}) saved`));
+        await printMutationResult("add", countFilledFields({name}), () => showOrganizationDetail(organization, {}));
     });
 
 const listOrganizationCommand = createCommand()
@@ -154,9 +166,7 @@ const showOrganizationCommand = createCommand()
             return;
         }
 
-        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), organization);
-
-        await renderOrganizations([organization], options, undefined, audit);
+        await showOrganizationDetail(organization, options);
     });
 
 const removeOrganizationCommand = createCommand()
@@ -340,7 +350,7 @@ const applyOrganizationCommand = createCommand()
 
         const updated = await organizationRepository.update(organization.id, {name});
 
-        console.log(chalk.cyan(`✔ - Organization "${updated.slug}" updated from ${filePath}`));
+        await printMutationResult("update", countChangedFields(organization, {name}), () => showOrganizationDetail(updated, {}));
     });
 
 export const organizationCommand = createCommand()

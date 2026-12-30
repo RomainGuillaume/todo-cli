@@ -7,6 +7,7 @@ import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
 import {resolveAuditNames, formatAuditDate, type AuditNames} from "../../utils/audit.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketTypeRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket-type.repository.js";
@@ -279,6 +280,41 @@ async function hasLinkedTickets(_ticketTypeId: Id): Promise<boolean> {
     return false;
 }
 
+/**
+ * Prints the detail of ticket types, the way `cat` does (Phase 51).
+ * @param types - The ticket types to display.
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showTicketTypeDetails(types: TicketType[], options: Omit<ListOptions, "filter">): Promise<void> {
+    const db = DbContext.get();
+    const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+    const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+
+    const {data: organizations} = await organizationRepository.find();
+    const {data: projects} = await projectRepository.find();
+    const {data: fields} = await ticketFieldRepository.find();
+
+    const fieldCountByTicketTypeId = new Map<Id, number>();
+    for (const field of fields) {
+        if (field.ticketTypeId !== null) {
+            fieldCountByTicketTypeId.set(field.ticketTypeId, (fieldCountByTicketTypeId.get(field.ticketTypeId) ?? 0) + 1);
+        }
+    }
+
+    const rows = await Promise.all(types.map(async type => toDetailRow(
+        type,
+        fieldCountByTicketTypeId,
+        organizations,
+        projects,
+        fields.filter(field => field.ticketTypeId === type.id),
+        await resolveAuditNames(userRepository, type),
+    )));
+
+    await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
+}
+
 const createTicketTypeCommand = createCommand()
     .name("add")
     .description("Creates a ticket type with its fields")
@@ -351,7 +387,11 @@ const createTicketTypeCommand = createCommand()
             }
             return created;
         });
-        console.log(chalk.cyan(`✔ - Ticket type "${name}" (${parent.slug}) saved`));
+        await printMutationResult(
+            "add",
+            countFilledFields({name, color, ...scope}) + createTicketFields.length,
+            () => showTicketTypeDetails([parent], {}),
+        );
     });
 
 const listTicketTypeCommand = createCommand()
@@ -411,24 +451,7 @@ const showTicketTypeCommand = createCommand()
             return;
         }
 
-        const fieldCountByTicketTypeId = new Map<Id, number>();
-        for (const field of fields) {
-            if (field.ticketTypeId !== null) {
-                fieldCountByTicketTypeId.set(field.ticketTypeId, (fieldCountByTicketTypeId.get(field.ticketTypeId) ?? 0) + 1);
-            }
-        }
-
-        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const rows = await Promise.all(matches.map(async type => toDetailRow(
-            type,
-            fieldCountByTicketTypeId,
-            organizations,
-            projects,
-            fields.filter(field => field.ticketTypeId === type.id),
-            await resolveAuditNames(userRepository, type),
-        )));
-
-        await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
+        await showTicketTypeDetails(matches, options);
     });
 
 const removeTicketTypeCommand = createCommand()
@@ -571,14 +594,15 @@ const updateTicketTypeCommand = createCommand()
             }
         }
 
-        const updated = await ticketTypeRepository.update(type.id, {
+        const patch = {
             name,
             color,
             organizationId: type.organizationId,
             projectId: type.projectId,
-        });
+        };
+        const updated = await ticketTypeRepository.update(type.id, patch);
 
-        console.log(chalk.cyan(`✔ - Ticket type "${updated.slug}" updated`));
+        await printMutationResult("update", countChangedFields(type, patch), () => showTicketTypeDetails([updated], {}));
     });
 
 const addTicketTypeFieldCommand = createCommand()
@@ -1002,17 +1026,19 @@ const applyTicketTypeCommand = createCommand()
         const name = result.data.name ?? type.name;
         const color = result.data.color ?? type.color;
 
-        await db.getClient().transaction(async trx => {
+        let fieldChanges = 0;
+
+        const updated = await db.getClient().transaction(async trx => {
             const transactionDb = {getClient: () => trx};
             const logger = new Logger("repository");
             const types = new TicketTypeRepository(logger, transactionDb, new CliActingUserAdapter());
             const fields = new TicketFieldRepository(logger, transactionDb);
             const tickets = new TicketRepository(logger, transactionDb, new CliActingUserAdapter());
 
-            await types.update(type.id, {name, color, organizationId: type.organizationId, projectId: type.projectId});
+            const updatedType = await types.update(type.id, {name, color, organizationId: type.organizationId, projectId: type.projectId});
 
             if (result.data.fields === undefined) {
-                return;
+                return updatedType;
             }
 
             const {data: allFields} = await fields.find();
@@ -1022,6 +1048,7 @@ const applyTicketTypeCommand = createCommand()
 
             const toAdd = result.data.fields.filter(field => !currentFieldsByName.has(field.name));
             const toRemove = currentFields.filter(field => !fileFieldsByName.has(field.name));
+            fieldChanges = toAdd.length + toRemove.length;
 
             for (const field of toAdd) {
                 const addFieldUseCase = new AddFieldToTicketTypeUseCase(fields, tickets);
@@ -1038,9 +1065,15 @@ const applyTicketTypeCommand = createCommand()
                 const removeFieldUseCase = new RemoveFieldFromTicketTypeUseCase(fields, tickets);
                 await removeFieldUseCase.execute(field.id);
             }
+
+            return updatedType;
         });
 
-        console.log(chalk.cyan(`✔ - Ticket type "${type.slug}" updated from ${filePath}`));
+        await printMutationResult(
+            "update",
+            countChangedFields(type, {name, color}) + fieldChanges,
+            () => showTicketTypeDetails([updated], {}),
+        );
     });
 
 export const ticketTypeCommand = createCommand()

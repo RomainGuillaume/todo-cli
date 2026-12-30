@@ -24,6 +24,7 @@ import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-ta
 import {createStatusInputSchema, updateStatusInputSchema} from "../../../../core/entities/status/status.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const STATUS_COLUMNS = ["icon", "slug", "name", "createdAt"];
@@ -303,6 +304,24 @@ async function hasLinkedTickets(_statusId: Id): Promise<boolean> {
     return false;
 }
 
+/**
+ * Prints the detail of statuses, the way `cat` does (Phase 51).
+ * @param statuses - The statuses to display.
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showStatusDetails(statuses: Status[], options: Omit<ListOptions, "filter">): Promise<void> {
+    const db = DbContext.get();
+    const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+
+    const {data: organizations} = await organizationRepository.find();
+    const {data: projects} = await projectRepository.find();
+    const rows = await Promise.all(statuses.map(async status => toDetailRow(status, organizations, projects, await resolveAuditNames(userRepository, status))));
+
+    await renderRows(rows, STATUS_DETAIL_COLUMNS, options);
+}
+
 const createStatusCommand = createCommand()
     .name("add")
     .description("Creates a status")
@@ -362,7 +381,7 @@ const createStatusCommand = createCommand()
 
         const status = await createStatus.execute({icon, name, ...scope});
 
-        console.log(chalk.cyan(`✔ - Status "${status.icon} ${status.name}" (${status.slug}) saved`));
+        await printMutationResult("add", countFilledFields({icon, name, ...scope}), () => showStatusDetails([status], {}));
     });
 
 const listStatusCommand = createCommand()
@@ -411,10 +430,7 @@ const showStatusCommand = createCommand()
             return;
         }
 
-        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const rows = await Promise.all(matches.map(async status => toDetailRow(status, organizations, projects, await resolveAuditNames(userRepository, status))));
-
-        await renderRows(rows, STATUS_DETAIL_COLUMNS, options);
+        await showStatusDetails(matches, options);
     });
 
 const removeStatusCommand = createCommand()
@@ -608,9 +624,10 @@ const applyStatusCommand = createCommand()
             projectId = scope.projectId;
         }
 
-        const updated = await statusRepository.update(status.id, {icon, name, organizationId, projectId});
+        const patch = {icon, name, organizationId, projectId};
+        const updated = await statusRepository.update(status.id, patch);
 
-        console.log(chalk.cyan(`✔ - Status "${updated.slug}" updated from ${filePath}`));
+        await printMutationResult("update", countChangedFields(status, patch), () => showStatusDetails([updated], {}));
     });
 
 export const statusCommand = createCommand()

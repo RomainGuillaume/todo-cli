@@ -5,6 +5,7 @@ import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {extname, resolve as resolvePath} from "node:path";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 import {DbContext} from "../../../../infrastructure/databases/db-context.js";
 import {TicketRepository} from "../../../../infrastructure/databases/sqlite/repositories/ticket.repository.js";
@@ -310,6 +311,69 @@ async function promptTicketRelations(): Promise<CreateTicketRelation[]> {
     return relations;
 }
 
+/**
+ * Prints a ticket's detail in the given format, the way `cat` does (Phase 51).
+ * @param ticket - The ticket to display.
+ * @param format - The resolved output format (`undefined` for the default table).
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showTicketDetail(ticket: Ticket, format: OutputFormat | undefined, options: ShowOptions): Promise<void> {
+    const db = DbContext.get();
+    const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+
+    const [type, status, {data: fields}, relations] = await Promise.all([
+        ticketTypeRepository.findOne(ticket.ticketTypeId),
+        statusRepository.findOne(ticket.statusId),
+        ticketFieldRepository.find(),
+        ticketRepository.listRelations(ticket.id),
+    ]);
+
+    const {data: allTypes} = await ticketTypeRepository.find();
+    const {data: allStatuses} = await statusRepository.find();
+    const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), ticket);
+
+    if (format === "markdown" || format === "md") {
+        const content = renderTicketMarkdown(
+            ticket,
+            type ?? undefined,
+            status ?? undefined,
+            fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
+            relations,
+            audit,
+            {types: allTypes, statuses: allStatuses},
+        );
+
+        if (options.output) {
+            await writeOutput(content, options.output);
+            console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
+            return;
+        }
+
+        console.log(renderForDisplay(content, format));
+        return;
+    }
+
+    const buildRow = (style: FieldValueStyle): Record<string, unknown> => ({
+        type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
+        id: ticket.id,
+        status: status ? `${status.icon} ${status.name}` : ticket.statusId,
+        broken: ticket.broken,
+        title: ticket.title,
+        content: ticket.content,
+        fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId), style),
+        relations: formatList(relations.map(relation => `${relation.relationName}: #${relation.ticket.id} ${relation.ticket.title}`)),
+        createdAt: formatAuditDate(ticket.createdAt),
+        createdBy: audit.createdBy,
+        updatedAt: formatAuditDate(ticket.updatedAt),
+        updatedBy: audit.updatedBy,
+    });
+
+    await renderRows(style => [buildRow(style)], Object.keys(buildRow({})), {format, output: options.output});
+}
+
 export const createTicketCommand = createCommand()
     .name("add")
     .description("Creates a ticket")
@@ -372,7 +436,11 @@ export const createTicketCommand = createCommand()
                 relations: payload.relations,
             });
 
-            console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
+            await printMutationResult(
+                "add",
+                countFilledFields({project: project.slug, type: type.slug, status: status.slug, title: payload.title, content: payload.content, fields: payload.fields, relations: payload.relations}),
+                () => showTicketDetail(ticket, "table", {}),
+            );
             return;
         }
 
@@ -458,7 +526,11 @@ export const createTicketCommand = createCommand()
             relations,
         });
 
-        console.log(chalk.cyan(`✔ - Ticket "${ticket.title}" (#${ticket.id}) saved`));
+        await printMutationResult(
+            "add",
+            countFilledFields({project: project.slug, type: type.slug, status: status.slug, title, content, fields, relations}),
+            () => showTicketDetail(ticket, "table", {}),
+        );
     });
 
 export const listTicketCommand = createCommand()
@@ -559,11 +631,7 @@ export const showTicketCommand = createCommand()
             return;
         }
 
-        const db = DbContext.get();
-        const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
+        const ticketRepository = new TicketRepository(new Logger("repository"), DbContext.get(), new CliActingUserAdapter());
 
         const ticket = await ticketRepository.findOne(Number(id));
 
@@ -573,55 +641,24 @@ export const showTicketCommand = createCommand()
             return;
         }
 
-        const [type, status, {data: fields}, relations] = await Promise.all([
-            ticketTypeRepository.findOne(ticket.ticketTypeId),
-            statusRepository.findOne(ticket.statusId),
-            ticketFieldRepository.find(),
-            ticketRepository.listRelations(ticket.id),
-        ]);
-
-        const {data: allTypes} = await ticketTypeRepository.find();
-        const {data: allStatuses} = await statusRepository.find();
-        const audit = await resolveAuditNames(new UserRepository(new Logger("repository"), db, new CliActingUserAdapter()), ticket);
-
-        if (resolved.format === "markdown" || resolved.format === "md") {
-            const content = renderTicketMarkdown(
-                ticket,
-                type ?? undefined,
-                status ?? undefined,
-                fields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
-                relations,
-                audit,
-                {types: allTypes, statuses: allStatuses},
-            );
-
-            if (options.output) {
-                await writeOutput(content, options.output);
-                console.log(chalk.cyan(`✔ - Output written to ${options.output}`));
-                return;
-            }
-
-            console.log(renderForDisplay(content, resolved.format));
-            return;
-        }
-
-        const buildRow = (style: FieldValueStyle): Record<string, unknown> => ({
-            type: type ? `${COLOR_EMOJI[type.color]} ${type.slug}` : ticket.ticketTypeId,
-            id: ticket.id,
-            status: status ? `${status.icon} ${status.name}` : ticket.statusId,
-            broken: ticket.broken,
-            title: ticket.title,
-            content: ticket.content,
-            fields: formatTicketFields(ticket, fields.filter(field => field.ticketTypeId === ticket.ticketTypeId), style),
-            relations: formatList(relations.map(relation => `${relation.relationName}: #${relation.ticket.id} ${relation.ticket.title}`)),
-            createdAt: formatAuditDate(ticket.createdAt),
-            createdBy: audit.createdBy,
-            updatedAt: formatAuditDate(ticket.updatedAt),
-            updatedBy: audit.updatedBy,
-        });
-
-        await renderRows(style => [buildRow(style)], Object.keys(buildRow({})), {format: resolved.format, output: options.output});
+        await showTicketDetail(ticket, resolved.format, options);
     });
+
+/**
+ * Counts the fields of an update patch that really differ from the ticket
+ * as it is stored (Phase 51): title, content, each custom field, the
+ * status, and the relations not already linked.
+ * @param ticketRepository - Repository used to list the ticket's existing relations.
+ * @param ticket - The ticket before the update.
+ * @param patch - The update about to be applied.
+ * @returns The number of really modified fields.
+ */
+async function countTicketChanges(ticketRepository: TicketRepository, ticket: Ticket, patch: UpdateTicket): Promise<number> {
+    const {relations, ...fieldsPatch} = patch;
+    const newRelations = relations === undefined ? [] : await filterUnlinkedRelations(ticketRepository, ticket.id, relations);
+
+    return countChangedFields(ticket, fieldsPatch) + newRelations.length;
+}
 
 export const updateTicketCommand = createCommand()
     .name("update")
@@ -686,9 +723,10 @@ export const updateTicketCommand = createCommand()
                 patch.relations = payload.relations;
             }
 
+            const changed = await countTicketChanges(ticketRepository, ticket, patch);
             const updated = await updateTicket.execute(ticket.id, patch);
 
-            console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated`));
+            await printMutationResult("update", changed, () => showTicketDetail(updated, "table", {}));
             return;
         }
 
@@ -761,9 +799,10 @@ export const updateTicketCommand = createCommand()
             patch.relations = await promptTicketRelations();
         }
 
+        const changed = await countTicketChanges(ticketRepository, ticket, patch);
         const updated = await updateTicket.execute(ticket.id, patch);
 
-        console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated`));
+        await printMutationResult("update", changed, () => showTicketDetail(updated, "table", {}));
     });
 
 /**
@@ -971,8 +1010,10 @@ export const applyTicketCommand = createCommand()
                 patch.statusId = status.id;
             }
 
+            const changed = await countTicketChanges(ticketRepository, ticket, patch);
             const updated = await updateTicket.execute(ticket.id, patch);
-            console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated from ${filePath}`));
+
+            await printMutationResult("update", changed, () => showTicketDetail(updated, "table", {}));
             return;
         }
 
@@ -1045,8 +1086,10 @@ export const applyTicketCommand = createCommand()
             patch.relations = await filterUnlinkedRelations(ticketRepository, ticket.id, parsed.relations);
         }
 
+        const changed = await countTicketChanges(ticketRepository, ticket, patch);
         const updated = await updateTicket.execute(ticket.id, patch);
-        console.log(chalk.cyan(`✔ - Ticket "${updated.title}" (#${updated.id}) updated from ${filePath}`));
+
+        await printMutationResult("update", changed, () => showTicketDetail(updated, "table", {}));
     });
 
 

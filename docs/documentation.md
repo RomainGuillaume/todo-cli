@@ -324,7 +324,7 @@ Commande interactive qui crée un type de ticket et ses champs associés. Séque
    `INSERT INTO ticket_type (name, color) VALUES (?, ?) RETURNING *`.
 7. Pour chaque champ : affectation de `ticketTypeId`, puis `ticketFieldRepository.create(value)` → insertion SQL dans
    `ticket_field`.
-8. Affichage de confirmations colorées (`✔ - Ticket type ... saved`).
+8. Affichage du détail du type (comme `tea type cat`), de `change=<N>` puis de la bannière `add done.` (Phase 51).
 
 ---
 

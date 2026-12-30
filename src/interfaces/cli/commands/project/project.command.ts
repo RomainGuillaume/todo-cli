@@ -23,6 +23,7 @@ import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createProjectInputSchema, updateProjectInputSchema} from "../../../../core/entities/project/project.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const PROJECT_COLUMNS = ["id", "organizationId", "slug", "name", "createdAt"];
@@ -279,6 +280,21 @@ async function hasLinkedTickets(_projectId: Id): Promise<boolean> {
     return false;
 }
 
+/**
+ * Prints the detail of projects, the way `cat` does (Phase 51).
+ * @param projects - The projects to display.
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showProjectDetails(projects: Project[], options: Omit<ListOptions, "filter">): Promise<void> {
+    const db = DbContext.get();
+    const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+    const rows = await Promise.all(projects.map(async project => toDetailRow(project, projectRepository, await resolveAuditNames(userRepository, project))));
+
+    printCurrentOrganization();
+    await renderRows(rows, PROJECT_DETAIL_COLUMNS, options);
+}
+
 const createProjectCommand = createCommand()
     .name("add")
     .description("Creates a project")
@@ -338,7 +354,7 @@ const createProjectCommand = createCommand()
 
         const project = await createProject.execute({organizationId, name});
 
-        console.log(chalk.cyan(`✔ - Project "${project.name}" (${project.slug}) saved`));
+        await printMutationResult("add", countFilledFields({organizationId, name}), () => showProjectDetails([project], {}));
     });
 
 const listProjectCommand = createCommand()
@@ -389,11 +405,7 @@ const showProjectCommand = createCommand()
             return;
         }
 
-        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
-        const rows = await Promise.all(matches.map(async project => toDetailRow(project, projectRepository, await resolveAuditNames(userRepository, project))));
-
-        printCurrentOrganization();
-        await renderRows(rows, PROJECT_DETAIL_COLUMNS, options);
+        await showProjectDetails(matches, options);
     });
 
 const removeProjectCommand = createCommand()
@@ -635,7 +647,7 @@ const applyProjectCommand = createCommand()
 
         const updated = await projectRepository.update(project.id, {name});
 
-        console.log(chalk.cyan(`✔ - Project "${updated.slug}" updated from ${filePath}`));
+        await printMutationResult("update", countChangedFields(project, {name}), () => showProjectDetails([updated], {}));
     });
 
 export const projectCommand = createCommand()

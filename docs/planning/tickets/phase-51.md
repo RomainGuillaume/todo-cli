@@ -1,6 +1,6 @@
 # Phase 51 — Retour enrichi des commandes d'ajout/modification
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6.1](../lots/lot-6-suite-correction.md) · **Type :** feature
 **Niveau :** difficile · **Rapport :** `../reports/phase-51.md`
 
@@ -48,13 +48,13 @@ affichées dans le détail, si déjà disponibles à ce stade).
 | 4 | Brancher sur `add`/`update` de `status`, `organization`, `project`, `user` | 4 fichiers `*.command.ts` | Test manuel |
 
 ## Critères d'acceptation
-- [ ] `tea add`/`tea update` (et équivalents pour les 5 autres modèles) affichent le détail complet de l'élément
+- [x] `tea add`/`tea update` (et équivalents pour les 5 autres modèles) affichent le détail complet de l'élément
   après succès, comme le ferait `cat`.
-- [ ] Le nombre de champs changés affiché correspond exactement à la définition du lot (renseignés pour `add`,
+- [x] Le nombre de champs changés affiché correspond exactement à la définition du lot (renseignés pour `add`,
   réellement différents pour `update`).
-- [ ] La bannière `add done.`/`update done.` est affichée dans tous les modes (interactif, JSON, fichier).
-- [ ] Les erreurs (validation, non trouvé, etc.) ne sont pas affectées par ce ticket.
-- [ ] Tous les tests existants passent.
+- [x] La bannière `add done.`/`update done.` est affichée dans tous les modes (interactif, JSON, fichier).
+- [x] Les erreurs (validation, non trouvé, etc.) ne sont pas affectées par ce ticket.
+- [x] Tous les tests existants passent.
 
 ## Vérification
     npm test

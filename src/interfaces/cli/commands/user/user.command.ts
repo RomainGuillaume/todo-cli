@@ -21,6 +21,7 @@ import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-ta
 import {createUserInputSchema, updateUserInputSchema} from "../../../../core/entities/user/user.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
+import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const USER_COLUMNS = ["id", "organizationId", "name", "createdAt"];
@@ -176,6 +177,17 @@ async function resolveOrganizationForCreate(
     return organizations[0];
 }
 
+/**
+ * Prints a user's detail, the way `cat` does (Phase 51).
+ * @param user - The user to display.
+ * @param options - Rendering options; none after an `add`/`update`.
+ */
+async function showUserDetail(user: User, options: Omit<ListOptions, "filter">): Promise<void> {
+    const userRepository = new UserRepository(new Logger("repository"), DbContext.get(), new CliActingUserAdapter());
+
+    await renderUsers([user], options, undefined, await resolveAuditNames(userRepository, user));
+}
+
 const createUserCommand = createCommand()
     .name("add")
     .description("Creates a user")
@@ -235,7 +247,7 @@ const createUserCommand = createCommand()
 
         const user = await createUser.execute({organizationId, name});
 
-        console.log(chalk.cyan(`✔ - User "${user.name}" saved`));
+        await printMutationResult("add", countFilledFields({organizationId, name}), () => showUserDetail(user, {}));
     });
 
 const listUserCommand = createCommand()
@@ -275,7 +287,7 @@ const showUserCommand = createCommand()
             return;
         }
 
-        await renderUsers([user], options, undefined, await resolveAuditNames(userRepository, user));
+        await showUserDetail(user, options);
     });
 
 const removeUserCommand = createCommand()
@@ -481,7 +493,7 @@ const applyUserCommand = createCommand()
 
         const updated = await userRepository.update(user.id, {name});
 
-        console.log(chalk.cyan(`✔ - User "${updated.name}" updated from ${filePath}`));
+        await printMutationResult("update", countChangedFields(user, {name}), () => showUserDetail(updated, {}));
     });
 
 export const userCommand = createCommand()
