@@ -130,6 +130,21 @@ export function formatListTotals(entries: {label: string; count: number}[]): str
 	return `(${entries.map(entry => `${entry.count} ${entry.label};`).join(" ")})`;
 }
 
+/**
+ * Formats a list of items as a bullet list (`- item`, one per line), for
+ * the detailed view of a list-type field in `cat`/`show`/`detail` commands
+ * (Phase 32) — the inverse of {@link formatListTotals}, used by `ls`.
+ * @param items - The already-formatted item descriptions, in order.
+ * @returns The formatted list, or `"(none)"` when empty.
+ */
+export function formatList(items: string[]): string {
+	if (items.length === 0) {
+		return "(none)";
+	}
+
+	return items.map(item => `- ${item}`).join("\n");
+}
+
 export type FormatOptions = {
 	format?: string;
 	json?: boolean;

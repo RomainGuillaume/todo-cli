@@ -1,6 +1,6 @@
 # Phase 32 — Détail complet des champs de type liste dans cat/show
 
-**Statut :** à faire
+**Statut :** fait
 **Lot :** [6](../lots/lot-6-suite.md) · **Type :** feature
 **Niveau :** moyen · **Rapport :** `../reports/phase-32.md`
 
@@ -44,12 +44,12 @@ valeur par défaut) au lieu du seul total.
 | 3 | `tea type cat` : colonne `fields` en liste détaillée des fields déclarés | `ticket-type.command.ts` | Tests verts |
 
 ## Critères d'acceptation
-- [ ] `tea ticket cat <id> --format json` liste chaque child individuellement (relation, id, titre), pas une
+- [x] `tea ticket cat <id> --format json` liste chaque child individuellement (relation, id, titre), pas une
   chaîne jointe par virgules.
-- [ ] `tea type cat <slug>` liste chaque field déclaré avec son nom, son type, son caractère obligatoire et sa
+- [x] `tea type cat <slug>` liste chaque field déclaré avec son nom, son type, son caractère obligatoire et sa
   valeur par défaut.
-- [ ] `tea ticket cat <id> --md` continue de produire le même rendu qu'avant ce ticket (non régressé).
-- [ ] `tea ticket ls`/`tea type ls` continuent d'afficher un total (Phase 31), pas le détail.
+- [x] `tea ticket cat <id> --md` continue de produire le même rendu qu'avant ce ticket (non régressé).
+- [x] `tea ticket ls`/`tea type ls` continuent d'afficher un total (Phase 31), pas le détail.
 
 ## Vérification
     npm test

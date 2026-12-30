@@ -16,7 +16,7 @@ import {
 import {CreateTicketUseCase} from "../../../../application/use-cases/ticket/create-ticket.use-case.js";
 import {UpdateTicketUseCase} from "../../../../application/use-cases/ticket/update-ticket.use-case.js";
 import {resolveCurrentProject} from "../../utils/current-project.js";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatList, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
@@ -490,7 +490,7 @@ export const showTicketCommand = new Command()
             title: ticket.title,
             content: ticket.content,
             fields: ticket.fields,
-            children: children.map(child => `${child.relationName}:${child.ticket.id}`).join(", "),
+            children: formatList(children.map(child => `${child.relationName}: #${child.ticket.id} ${child.ticket.title}`)),
         };
 
         await renderRows([row], Object.keys(row), {format: resolved.format, output: options.output});

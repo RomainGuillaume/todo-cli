@@ -22,7 +22,7 @@ import type {Id} from "../../../../core/data/id.type.js";
 import type {TicketType} from "../../../../core/entities/ticket-type/ticket-type.entity.js";
 import type {Organization} from "../../../../core/entities/organization/organization.entity.js";
 import type {Project} from "../../../../core/entities/project/project.entity.js";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, type OutputFormat} from "../../utils/output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatList, type OutputFormat} from "../../utils/output-formatter.js";
 import {parseFilterOption} from "../../utils/filter-parser.js";
 import {applyFilters} from "../../utils/apply-filters.js";
 import {resolveInputOrPrintError} from "../../utils/resolve-input.js";
@@ -97,22 +97,42 @@ function toDisplayRow(type: TicketType, fieldCountByTicketTypeId: Map<Id, number
 }
 
 /**
+ * Describes a single declared field, for the detailed `fields` list shown
+ * by `cat` (Phase 32): name, type, required/optional, default value.
+ * @param field - The field to describe.
+ * @returns A human-readable, single-line description of the field.
+ */
+function formatFieldDetail(field: TicketField): string {
+    const typeName = TicketFieldTypeEnum[field.type];
+    const requiredness = field.required ? "required" : "optional";
+    const defaultValue = field.content?._value ?? null;
+    const defaultLabel = defaultValue === null ? "none" : String(defaultValue);
+
+    return `${field.name} (${typeName}, ${requiredness}, default: ${defaultLabel})`;
+}
+
+/**
  * Projects a ticket type entity into a displayable row including its
- * organization/project scope, for the detail ("cat") view.
+ * organization/project scope and the full detail of its declared fields,
+ * for the detail ("cat") view — unlike `ls` (Phase 31), which only shows a
+ * total.
  * @param type - The ticket type to project.
  * @param fieldCountByTicketTypeId - Number of fields declared by each ticket type.
  * @param organizations - The known organizations, used to resolve the scope.
  * @param projects - The known projects, used to resolve the scope.
- * @returns The displayable row, with a "scope" column.
+ * @param fieldsForType - The fields declared by this specific ticket type.
+ * @returns The displayable row, with "scope" and a detailed "fields" list.
  */
 function toDetailRow(
     type: TicketType,
     fieldCountByTicketTypeId: Map<Id, number>,
     organizations: Organization[],
     projects: Project[],
+    fieldsForType: TicketField[],
 ): Record<string, unknown> {
     return {
         ...toDisplayRow(type, fieldCountByTicketTypeId),
+        fields: formatList(fieldsForType.map(formatFieldDetail)),
         scope: describeScope(type, organizations, projects),
     };
 }
@@ -387,7 +407,13 @@ const showTicketTypeCommand = new Command()
             }
         }
 
-        const rows = matches.map(type => toDetailRow(type, fieldCountByTicketTypeId, organizations, projects));
+        const rows = matches.map(type => toDetailRow(
+            type,
+            fieldCountByTicketTypeId,
+            organizations,
+            projects,
+            fields.filter(field => field.ticketTypeId === type.id),
+        ));
 
         await renderRows(rows, TICKET_TYPE_DETAIL_COLUMNS, options);
     });

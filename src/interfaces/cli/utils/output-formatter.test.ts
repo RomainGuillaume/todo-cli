@@ -2,7 +2,7 @@ import {describe, it, expect, afterEach} from "vitest";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals} from "./output-formatter.js";
+import {formatRows, writeOutput, renderForDisplay, resolveOutputFormat, formatListTotals, formatList} from "./output-formatter.js";
 
 const rows = [
 	{slug: "epic", name: "Epic", fields: 3},
@@ -124,6 +124,20 @@ describe("formatListTotals", () => {
 
 	it("formats an empty list of entries", () => {
 		expect(formatListTotals([])).toBe("()");
+	});
+});
+
+describe("formatList", () => {
+	it("formats items as a bullet list", () => {
+		expect(formatList(["a", "b"])).toBe("- a\n- b");
+	});
+
+	it("formats a single item", () => {
+		expect(formatList(["a"])).toBe("- a");
+	});
+
+	it("formats an empty list as \"(none)\"", () => {
+		expect(formatList([])).toBe("(none)");
 	});
 });
 
