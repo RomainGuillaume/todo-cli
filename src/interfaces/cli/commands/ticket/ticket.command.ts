@@ -47,7 +47,8 @@ import {
     UPDATED_AT_LABEL,
     UPDATED_BY_LABEL,
 } from "../../utils/ticket-markdown.js";
-import {resolveAuditNames, formatAuditDate, type AuditNames} from "../../utils/audit.js";
+import {resolveAuditNames, formatAuditDate, toAuditCells, type AuditNames} from "../../utils/audit.js";
+import {resolveColumns} from "../../utils/columns.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 
 const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
@@ -62,7 +63,7 @@ const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.BLACK]: "⬛",
 };
 
-const TICKET_COLUMNS = ["type", "id", "status", "broken", "title", "createdAt", "fields", "relations"];
+const TICKET_COLUMNS = ["type", "id", "status", "broken", "title", "createdAt", "createdBy", "updatedAt", "updatedBy", "fields", "relations"];
 
 /** Columns of the table listing the tickets related to a ticket in its Markdown rendering (Phase 49): those of `ls`, without `broken`/`fields`/`relations`. */
 const RELATED_TICKET_COLUMNS = ["type", "id", "status", "title", "createdAt"];
@@ -74,6 +75,8 @@ type ListOptions = {
     output?: string;
     filter?: string;
     project?: string;
+    columns?: string;
+    types?: string;
 };
 
 type ShowOptions = {
@@ -139,6 +142,7 @@ function formatTicketRelationTotals(relations: {relationName: string}[]): string
  * @param statuses - The known statuses, used to resolve `statusId`.
  * @param declaredFields - The fields declared by the ticket's type, for the `fields` column (Phase 35).
  * @param relations - The ticket's relations, for the `relations` summary column (Phase 31, Phase 35).
+ * @param audit - Names of the creator and of the last modifier (ADR-0007); empty when not resolved (e.g. the related-tickets tables of a Markdown export, which do not display them).
  * @param style - Type-based reformatting/coloring of the `fields` column (Phase 50); none by default.
  * @returns The displayable row.
  */
@@ -148,6 +152,7 @@ function toDisplayRow(
     statuses: Status[],
     declaredFields: TicketField[],
     relations: {relationName: string}[],
+    audit: AuditNames = {createdBy: "", updatedBy: ""},
     style?: FieldValueStyle,
 ): Record<string, unknown> {
     const type = types.find(candidate => candidate.id === ticket.ticketTypeId);
@@ -159,9 +164,10 @@ function toDisplayRow(
         status: status ? `${status.icon} ${status.name}` : ticket.statusId,
         broken: ticket.broken,
         title: ticket.title,
-        createdAt: ticket.createdAt.toISOString().slice(0, 10),
+        createdAt: formatAuditDate(ticket.createdAt),
         fields: formatTicketFields(ticket, declaredFields, style),
         relations: formatTicketRelationTotals(relations),
+        ...toAuditCells(ticket, audit),
     };
 }
 
@@ -535,14 +541,23 @@ export const listTicketCommand = createCommand()
     .name("ls")
     .aliases(["all", "list"])
     .description("Lists tickets")
-    .argument("[types]", "Comma-separated list of ticket type slugs to filter by, e.g. \"epic,us\"")
+    .option("--types <types>", "Comma-separated list of ticket type slugs to filter by, e.g. \"epic,us\"")
     .option("--project <slug>", "Slug of the project to list tickets from")
     .option("--format <format>", "Output format: table, json, markdown or md")
     .option("--json", "Shorthand for --format json")
     .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"title=Bug\"")
-    .action(async (types: string | undefined, options: ListOptions) => {
+    .option("--columns <columns>", "Comma-separated list of columns to display, e.g. \"id,title\"")
+    .action(async (options: ListOptions) => {
+        const columns = resolveColumns(TICKET_COLUMNS, options);
+
+        if (!columns.ok) {
+            console.error(chalk.red(`Error: ${columns.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketRepository = new TicketRepository(new Logger("repository"), db, new CliActingUserAdapter());
@@ -584,16 +599,20 @@ export const listTicketCommand = createCommand()
             ? allTickets
             : allTickets.filter(ticket => scope.projectIds!.has(ticket.projectId));
 
-        if (types) {
-            const typeSlugs = types.split(",").map(slug => slug.trim()).filter(Boolean);
+        if (options.types) {
+            const typeSlugs = options.types.split(",").map(slug => slug.trim()).filter(Boolean);
             const matchingTypeIds = new Set(
                 allTypes.filter(type => typeSlugs.includes(type.slug)).map(type => type.id),
             );
             tickets = tickets.filter(ticket => matchingTypeIds.has(ticket.ticketTypeId));
         }
 
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketsRelations = await Promise.all(
             tickets.map(ticket => ticketRepository.listRelations(ticket.id)),
+        );
+        const ticketsAudit = await Promise.all(
+            tickets.map(ticket => resolveAuditNames(userRepository, ticket)),
         );
 
         await renderRows(
@@ -603,9 +622,10 @@ export const listTicketCommand = createCommand()
                 allStatuses,
                 allFields.filter(field => field.ticketTypeId === ticket.ticketTypeId),
                 ticketsRelations[index],
+                ticketsAudit[index],
                 style,
             )),
-            TICKET_COLUMNS,
+            columns.columns,
             options,
             loadDefaultOutputFormat(),
         );

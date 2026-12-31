@@ -24,10 +24,12 @@ import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createProjectInputSchema, updateProjectInputSchema} from "../../../../core/entities/project/project.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {resolveColumns} from "../../utils/columns.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const PROJECT_COLUMNS = ["id", "organizationId", "slug", "name", "createdAt"];
+const PROJECT_LIST_COLUMNS = [...PROJECT_COLUMNS, ...AUDIT_DETAIL_COLUMNS];
 const PROJECT_DETAIL_COLUMNS = [...PROJECT_COLUMNS, "users", ...AUDIT_DETAIL_COLUMNS];
 
 type ListOptions = {
@@ -36,6 +38,7 @@ type ListOptions = {
     md?: boolean;
     output?: string;
     filter?: string;
+    columns?: string;
 };
 
 type OrganizationScopedOptions = {
@@ -58,15 +61,17 @@ function printCurrentOrganization(): void {
 /**
  * Projects a project entity into a flat, displayable row.
  * @param project - The project to project.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
  * @returns The displayable row.
  */
-function toDisplayRow(project: Project): Record<string, unknown> {
+function toDisplayRow(project: Project, audit: AuditNames): Record<string, unknown> {
     return {
         id: project.id,
         organizationId: project.organizationId,
         slug: project.slug,
         name: project.name,
         createdAt: project.createdAt.toISOString().slice(0, 10),
+        ...toAuditCells(project, audit),
     };
 }
 
@@ -82,9 +87,8 @@ async function toDetailRow(project: Project, projectRepository: ProjectRepositor
     const users = await projectRepository.listUsers(project.id);
 
     return {
-        ...toDisplayRow(project),
+        ...toDisplayRow(project, audit),
         users: users.map(user => user.name).join(", "),
-        ...toAuditCells(project, audit),
     };
 }
 
@@ -367,14 +371,25 @@ const listProjectCommand = createCommand()
     .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Website\"")
+    .option("--columns <columns>", "Comma-separated list of columns to display, e.g. \"id,name\"")
     .action(async (options: ListOptions) => {
+        const columns = resolveColumns(PROJECT_LIST_COLUMNS, options);
+
+        if (!columns.ok) {
+            console.error(chalk.red(`Error: ${columns.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const projectRepository = new ProjectRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await projectRepository.find();
+        const rows = await Promise.all(data.map(async project => toDisplayRow(project, await resolveAuditNames(userRepository, project))));
 
         printCurrentOrganization();
-        await renderRows(data.map(toDisplayRow), PROJECT_COLUMNS, options, loadDefaultOutputFormat());
+        await renderRows(rows, columns.columns, options, loadDefaultOutputFormat());
     });
 
 const showProjectCommand = createCommand()

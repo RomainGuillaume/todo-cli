@@ -284,10 +284,10 @@ it("lists the fields of a type in declaration order in ls, cat and type cat (B3)
     }));
 
     const [listed] = JSON.parse(run("ls", "--json")) as {fields: string}[];
-    expect(listed.fields).toBe("Points: 5; Flag: true; Note: hi;");
+    expect(listed.fields).toBe("Points: 5; Flag: true; Note: hi");
 
     const [shown] = JSON.parse(run("cat", "1", "--json")) as {fields: string}[];
-    expect(shown.fields).toBe("Points: 5; Flag: true; Note: hi;");
+    expect(shown.fields).toBe("Points: 5; Flag: true; Note: hi");
 
     const [type] = JSON.parse(run("type", "cat", "bug", "--json")) as {fields: string}[];
     expect(type.fields.split("\n").map(line => line.split(" ")[1])).toEqual(["points", "flag", "note"]);
@@ -328,7 +328,7 @@ it("round-trips a ticket title holding a pipe through export --md and apply, wit
     expect(run("apply", file)).toContain("change=0");
     const [ticket] = JSON.parse(run("cat", "1", "--json")) as {title: string; fields: string}[];
     expect(ticket.title).toBe("left | right \\ end");
-    expect(ticket.fields).toBe("Note: a | b;");
+    expect(ticket.fields).toBe("Note: a | b");
 }, 30_000);
 
 describe("user use (T1)", () => {
@@ -458,7 +458,7 @@ describe("field and relation on an existing ticket (T2)", () => {
         run("relation", "add", "1", "blocks", "2");
         expect(ticket(1).relations).toEqual([{relationName: "blocks", childTicketId: 2}]);
         expect(ticket(2).relations).toEqual([]);
-        expect(relationsColumn(1)).toBe("1 blocks;");
+        expect(relationsColumn(1)).toBe("1 blocks");
 
         const duplicate = runFailing("relation", "add", "1", "blocks", "2");
         expect(duplicate.status).toBe(1);
@@ -468,7 +468,7 @@ describe("field and relation on an existing ticket (T2)", () => {
         // The same two tickets can be linked under another relation name.
         run("relation", "add", "1", "relates to", "2");
         expect(ticket(1).relations).toHaveLength(2);
-        expect(relationsColumn(1)).toBe("1 blocks; 1 relates to;");
+        expect(relationsColumn(1)).toBe("1 blocks; 1 relates to");
 
         const missing = runFailing("relation", "rm", "1", "depends-on", "2");
         expect(missing.status).toBe(1);

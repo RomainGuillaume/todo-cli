@@ -21,11 +21,12 @@ import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createUserInputSchema, updateUserInputSchema} from "../../../../core/entities/user/user.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {resolveColumns} from "../../utils/columns.js";
 import {ConfigService} from "../../../../infrastructure/adapters/config/config.service.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
-const USER_COLUMNS = ["id", "organizationId", "name", "createdAt"];
+const USER_COLUMNS = ["id", "organizationId", "name", "createdAt", ...AUDIT_DETAIL_COLUMNS];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -33,19 +34,22 @@ type ListOptions = {
     md?: boolean;
     output?: string;
     filter?: string;
+    columns?: string;
 };
 
 /**
  * Projects a user entity into a flat, displayable row.
  * @param user - The user to project.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
  * @returns The displayable row.
  */
-function toDisplayRow(user: User): Record<string, unknown> {
+function toDisplayRow(user: User, audit: AuditNames): Record<string, unknown> {
     return {
         id: user.id,
         organizationId: user.organizationId,
         name: user.name,
         createdAt: user.createdAt.toISOString().slice(0, 10),
+        ...toAuditCells(user, audit),
     };
 }
 
@@ -53,11 +57,12 @@ function toDisplayRow(user: User): Record<string, unknown> {
  * Filters, formats and renders a list of users, either to the standard
  * output or to a file.
  * @param users - The users to render.
+ * @param auditByUser - Creator/last modifier names of each user, in the same order (ADR-0007).
  * @param options - Rendering options (format, output file, filter).
+ * @param columns - The columns to display, in order.
  * @param defaultFormat - Persisted default format, only passed by the listing commands.
- * @param audit - Creator/last modifier names, only passed by the detail ("cat") view (ADR-0007).
  */
-async function renderUsers(users: User[], options: ListOptions, defaultFormat?: OutputFormat, audit?: AuditNames): Promise<void> {
+async function renderUsers(users: User[], auditByUser: AuditNames[], options: ListOptions, columns: string[], defaultFormat?: OutputFormat): Promise<void> {
     const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
@@ -66,7 +71,7 @@ async function renderUsers(users: User[], options: ListOptions, defaultFormat?: 
         return;
     }
 
-    let rows = users.map(user => audit ? {...toDisplayRow(user), ...toAuditCells(user, audit)} : toDisplayRow(user));
+    let rows = users.map((user, index) => toDisplayRow(user, auditByUser[index]));
 
     if (options.filter) {
         const parsed = parseFilterOption(options.filter);
@@ -80,7 +85,7 @@ async function renderUsers(users: User[], options: ListOptions, defaultFormat?: 
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, audit ? [...USER_COLUMNS, ...AUDIT_DETAIL_COLUMNS] : USER_COLUMNS, {format: resolved.format});
+    const content = formatRows(rows, columns, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -186,7 +191,7 @@ async function resolveOrganizationForCreate(
 async function showUserDetail(user: User, options: Omit<ListOptions, "filter">): Promise<void> {
     const userRepository = new UserRepository(new Logger("repository"), DbContext.get(), new CliActingUserAdapter());
 
-    await renderUsers([user], options, undefined, await resolveAuditNames(userRepository, user));
+    await renderUsers([user], [await resolveAuditNames(userRepository, user)], options, USER_COLUMNS);
 }
 
 const createUserCommand = createCommand()
@@ -260,13 +265,23 @@ const listUserCommand = createCommand()
     .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Maxwell\"")
+    .option("--columns <columns>", "Comma-separated list of columns to display, e.g. \"id,name\"")
     .action(async (options: ListOptions) => {
+        const columns = resolveColumns(USER_COLUMNS, options);
+
+        if (!columns.ok) {
+            console.error(chalk.red(`Error: ${columns.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await userRepository.find();
+        const auditByUser = await Promise.all(data.map(user => resolveAuditNames(userRepository, user)));
 
-        await renderUsers(data, options, loadDefaultOutputFormat());
+        await renderUsers(data, auditByUser, options, columns.columns, loadDefaultOutputFormat());
     });
 
 const showUserCommand = createCommand()

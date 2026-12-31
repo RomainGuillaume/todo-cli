@@ -5,7 +5,8 @@ import {createCommand} from "../../utils/command-factory.js";
 import {select, input, confirm} from "@inquirer/prompts";
 import chalk from "chalk";
 import {Logger} from "../../../../infrastructure/adapters/logger/logger.js";
-import {resolveAuditNames, formatAuditDate, type AuditNames} from "../../utils/audit.js";
+import {resolveAuditNames, formatAuditDate, toAuditCells, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {resolveColumns} from "../../utils/columns.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {grayHint} from "../../utils/prompt-style.js";
@@ -43,7 +44,8 @@ import {updateTicketFieldInputSchema, type UpdateTicketFieldInput} from "../../.
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 
 const TICKET_TYPE_COLUMNS = ["color", "slug", "name", "createdAt", "fields"];
-const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope", "createdBy", "updatedAt", "updatedBy"];
+const TICKET_TYPE_LIST_COLUMNS = [...TICKET_TYPE_COLUMNS, ...AUDIT_DETAIL_COLUMNS];
+const TICKET_TYPE_DETAIL_COLUMNS = [...TICKET_TYPE_COLUMNS, "scope", ...AUDIT_DETAIL_COLUMNS];
 
 const COLOR_EMOJI: Record<TicketTypeColorEnum, string> = {
     [TicketTypeColorEnum.RED]: "🟥",
@@ -63,6 +65,7 @@ type ListOptions = {
     md?: boolean;
     output?: string;
     filter?: string;
+    columns?: string;
 };
 
 type ScopeDisambiguationOptions = {
@@ -88,18 +91,20 @@ function describeScope(type: TicketType, organizations: Organization[], projects
 }
 
 /**
- * Projects a ticket type entity into a flat, displayable row (the `fields` column is a single total, e.g. `3 fields;`).
+ * Projects a ticket type entity into a flat, displayable row (the `fields` column is a single total, e.g. `3 fields`).
  * @param type - The ticket type to project.
  * @param fieldCountByTicketTypeId - Number of fields declared by each ticket type.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
  * @returns The displayable row.
  */
-function toDisplayRow(type: TicketType, fieldCountByTicketTypeId: Map<Id, number>): Record<string, unknown> {
+function toDisplayRow(type: TicketType, fieldCountByTicketTypeId: Map<Id, number>, audit: AuditNames): Record<string, unknown> {
     return {
         color: COLOR_EMOJI[type.color],
         slug: type.slug,
         name: type.name,
         createdAt: type.createdAt.toISOString().slice(0, 10),
         fields: formatListTotals([{label: "fields", count: fieldCountByTicketTypeId.get(type.id) ?? 0}]),
+        ...toAuditCells(type, audit),
     };
 }
 
@@ -140,12 +145,9 @@ function toDetailRow(
     audit: AuditNames,
 ): Record<string, unknown> {
     return {
-        ...toDisplayRow(type, fieldCountByTicketTypeId),
+        ...toDisplayRow(type, fieldCountByTicketTypeId, audit),
         fields: formatList(fieldsForType.map(formatFieldDetail)),
         scope: describeScope(type, organizations, projects),
-        createdBy: audit.createdBy,
-        updatedAt: formatAuditDate(type.updatedAt),
-        updatedBy: audit.updatedBy,
     };
 }
 
@@ -404,7 +406,16 @@ const listTicketTypeCommand = createCommand()
     .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Epic\"")
+    .option("--columns <columns>", "Comma-separated list of columns to display, e.g. \"id,name\"")
     .action(async (options: ListOptions) => {
+        const columns = resolveColumns(TICKET_TYPE_LIST_COLUMNS, options);
+
+        if (!columns.ok) {
+            console.error(chalk.red(`Error: ${columns.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const ticketTypeRepository = new TicketTypeRepository(new Logger("repository"), db, new CliActingUserAdapter());
         const ticketFieldRepository = new TicketFieldRepository(new Logger("repository"), db);
@@ -419,7 +430,10 @@ const listTicketTypeCommand = createCommand()
             }
         }
 
-        await renderRows(types.map(type => toDisplayRow(type, fieldCountByTicketTypeId)), TICKET_TYPE_COLUMNS, options, loadDefaultOutputFormat());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const rows = await Promise.all(types.map(async type => toDisplayRow(type, fieldCountByTicketTypeId, await resolveAuditNames(userRepository, type))));
+
+        await renderRows(rows, columns.columns, options, loadDefaultOutputFormat());
     });
 
 const showTicketTypeCommand = createCommand()

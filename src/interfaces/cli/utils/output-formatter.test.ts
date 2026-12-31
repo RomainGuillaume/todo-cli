@@ -126,16 +126,16 @@ describe("resolveOutputFormat", () => {
 
 describe("formatListTotals", () => {
 	it("formats a single entry", () => {
-		expect(formatListTotals([{label: "relations", count: 3}])).toBe("3 relations;");
+		expect(formatListTotals([{label: "relations", count: 3}])).toBe("3 relations");
 	});
 
 	it("formats zero as a valid count", () => {
-		expect(formatListTotals([{label: "relations", count: 0}])).toBe("0 relations;");
+		expect(formatListTotals([{label: "relations", count: 0}])).toBe("0 relations");
 	});
 
-	it("formats several entries in order", () => {
+	it("formats several entries in order, without a trailing \";\"", () => {
 		expect(formatListTotals([{label: "relations", count: 5}, {label: "fields", count: 15}])).toBe(
-			"5 relations; 15 fields;",
+			"5 relations; 15 fields",
 		);
 	});
 
@@ -146,24 +146,24 @@ describe("formatListTotals", () => {
 
 describe("formatFieldValues", () => {
 	it("formats a single pair", () => {
-		expect(formatFieldValues([{label: "points", value: 5}])).toBe("points: 5;");
+		expect(formatFieldValues([{label: "points", value: 5}])).toBe("points: 5");
 	});
 
 	it("formats a missing value as empty, keeping the label", () => {
 		expect(formatFieldValues([{label: "priority", value: undefined}, {label: "owner", value: null}])).toBe(
-			"priority: ; owner: ;",
+			"priority: ; owner: ",
 		);
 	});
 
-	it("formats several pairs in order, including empty ones", () => {
+	it("formats several pairs in order, including empty ones, without a trailing \";\"", () => {
 		expect(formatFieldValues([{label: "priority", value: undefined}, {label: "points", value: 5}])).toBe(
-			"priority: ; points: 5;",
+			"priority: ; points: 5",
 		);
 	});
 
 	it("keeps falsy but defined values (false, 0)", () => {
 		expect(formatFieldValues([{label: "done", value: false}, {label: "points", value: 0}])).toBe(
-			"done: false; points: 0;",
+			"done: false; points: 0",
 		);
 	});
 
@@ -225,7 +225,7 @@ describe("formatFieldValues by field type (Phase 50)", () => {
 		chalk.level = 1;
 
 		expect(formatFieldValues(entries, {decorate: true, colorize: true})).toBe(
-			`points: ${chalk.yellow("5")}; done: ${chalk.magenta("false")}; due: 📅 2026/03/07-09:05:02; note: hi; empty: ;`,
+			`points: ${chalk.yellow("5")}; done: ${chalk.magenta("false")}; due: 📅 2026/03/07-09:05:02; note: hi; empty: `,
 		);
 	});
 
@@ -233,14 +233,14 @@ describe("formatFieldValues by field type (Phase 50)", () => {
 		chalk.level = 1;
 
 		expect(formatFieldValues(entries, {decorate: true})).toBe(
-			"points: 5; done: false; due: 📅 2026/03/07-09:05:02; note: hi; empty: ;",
+			"points: 5; done: false; due: 📅 2026/03/07-09:05:02; note: hi; empty: ",
 		);
 	});
 
 	it("keeps raw values without style (JSON)", () => {
 		chalk.level = 1;
 
-		expect(formatFieldValues(entries)).toBe("points: 5; done: false; due: 2026-03-07T09:05:02.000Z; note: hi; empty: ;");
+		expect(formatFieldValues(entries)).toBe("points: 5; done: false; due: 2026-03-07T09:05:02.000Z; note: hi; empty: ");
 	});
 });
 

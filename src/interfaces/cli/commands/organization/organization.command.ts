@@ -18,11 +18,12 @@ import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createOrganizationInputSchema, updateOrganizationInputSchema} from "../../../../core/entities/organization/organization.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {resolveColumns} from "../../utils/columns.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
-const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt"];
+const ORGANIZATION_COLUMNS = ["id", "slug", "name", "createdAt", ...AUDIT_DETAIL_COLUMNS];
 
 type ListOptions = {
     format?: OutputFormat;
@@ -30,19 +31,22 @@ type ListOptions = {
     md?: boolean;
     output?: string;
     filter?: string;
+    columns?: string;
 };
 
 /**
  * Projects an organization entity into a flat, displayable row.
  * @param organization - The organization to project.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
  * @returns The displayable row.
  */
-function toDisplayRow(organization: Organization): Record<string, unknown> {
+function toDisplayRow(organization: Organization, audit: AuditNames): Record<string, unknown> {
     return {
         id: organization.id,
         slug: organization.slug,
         name: organization.name,
         createdAt: organization.createdAt.toISOString().slice(0, 10),
+        ...toAuditCells(organization, audit),
     };
 }
 
@@ -50,11 +54,12 @@ function toDisplayRow(organization: Organization): Record<string, unknown> {
  * Filters, formats and renders a list of organizations, either to the
  * standard output or to a file.
  * @param organizations - The organizations to render.
+ * @param auditByOrganization - Creator/last modifier names of each organization, in the same order (ADR-0007).
  * @param options - Rendering options (format, output file, filter).
+ * @param columns - The columns to display, in order.
  * @param defaultFormat - Persisted default format, only passed by the listing commands.
- * @param audit - Creator/last modifier names, only passed by the detail ("cat") view (ADR-0007).
  */
-async function renderOrganizations(organizations: Organization[], options: ListOptions, defaultFormat?: OutputFormat, audit?: AuditNames): Promise<void> {
+async function renderOrganizations(organizations: Organization[], auditByOrganization: AuditNames[], options: ListOptions, columns: string[], defaultFormat?: OutputFormat): Promise<void> {
     const resolved = resolveOutputFormat(options, defaultFormat);
 
     if (!resolved.ok) {
@@ -63,7 +68,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         return;
     }
 
-    let rows = organizations.map(organization => audit ? {...toDisplayRow(organization), ...toAuditCells(organization, audit)} : toDisplayRow(organization));
+    let rows = organizations.map((organization, index) => toDisplayRow(organization, auditByOrganization[index]));
 
     if (options.filter) {
         const parsed = parseFilterOption(options.filter);
@@ -77,7 +82,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
         rows = applyFilters(rows, parsed.filters);
     }
 
-    const content = formatRows(rows, audit ? [...ORGANIZATION_COLUMNS, ...AUDIT_DETAIL_COLUMNS] : ORGANIZATION_COLUMNS, {format: resolved.format});
+    const content = formatRows(rows, columns, {format: resolved.format});
 
     if (options.output) {
         await writeOutput(content, options.output);
@@ -96,7 +101,7 @@ async function renderOrganizations(organizations: Organization[], options: ListO
 async function showOrganizationDetail(organization: Organization, options: Omit<ListOptions, "filter">): Promise<void> {
     const userRepository = new UserRepository(new Logger("repository"), DbContext.get(), new CliActingUserAdapter());
 
-    await renderOrganizations([organization], options, undefined, await resolveAuditNames(userRepository, organization));
+    await renderOrganizations([organization], [await resolveAuditNames(userRepository, organization)], options, ORGANIZATION_COLUMNS);
 }
 
 const createOrganizationCommand = createCommand()
@@ -135,13 +140,24 @@ const listOrganizationCommand = createCommand()
     .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Acme\"")
+    .option("--columns <columns>", "Comma-separated list of columns to display, e.g. \"id,name\"")
     .action(async (options: ListOptions) => {
+        const columns = resolveColumns(ORGANIZATION_COLUMNS, options);
+
+        if (!columns.ok) {
+            console.error(chalk.red(`Error: ${columns.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const organizationRepository = new OrganizationRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data} = await organizationRepository.find();
+        const auditByOrganization = await Promise.all(data.map(organization => resolveAuditNames(userRepository, organization)));
 
-        await renderOrganizations(data, options, loadDefaultOutputFormat());
+        await renderOrganizations(data, auditByOrganization, options, columns.columns, loadDefaultOutputFormat());
     });
 
 const showOrganizationCommand = createCommand()

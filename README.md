@@ -48,7 +48,7 @@ sous-commande affichent leur aide.
 | `tea type ls` / `cat <slug>` / `update <slug>` / `rm <slug>` | Liste, affiche, modifie (nom, couleur) ou supprime un type |
 | `tea type field add\|update\|rm <slug> ...` | Ajoute, modifie ou retire un champ d'un type existant ; le changement est répercuté sur les tickets du type |
 | `tea add [input]` | Crée un ticket (interactif sans `input`) ; avec une préférence de projet, annonce le projet utilisé |
-| `tea ls [types]` | Liste les tickets, filtrés par projet courant ou, à défaut, par organisation courante ; `--project`, `--filter`, `--json`, `--md`, `--output` |
+| `tea ls` | Liste les tickets, filtrés par projet courant ou, à défaut, par organisation courante ; `--types`, `--project`, `--filter`, `--columns`, `--json`, `--md`, `--output` |
 | `tea cat <id>` | Affiche le détail d'un ticket |
 | `tea update <id> [input]` | Modifie un ticket |
 | `tea field add\|set <ticketId> <fieldName> <value>` | Renseigne un champ d'un ticket existant (valeur convertie selon le type du champ) |
