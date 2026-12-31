@@ -23,12 +23,14 @@ import {loadDefaultOutputFormat} from "../../utils/default-output-format.js";
 import {markdownTableToObject, MarkdownTableError} from "../../utils/markdown-table.js";
 import {createStatusInputSchema, updateStatusInputSchema} from "../../../../core/entities/status/status.input-schema.js";
 import {resolveAuditNames, toAuditCells, toAuditJson, AUDIT_DETAIL_COLUMNS, type AuditNames} from "../../utils/audit.js";
+import {resolveColumns} from "../../utils/columns.js";
 import {UserRepository} from "../../../../infrastructure/databases/sqlite/repositories/user.repository.js";
 import {printMutationResult, countFilledFields, countChangedFields} from "../../utils/mutation-result.js";
 import {grayHint} from "../../utils/prompt-style.js";
 import {CliActingUserAdapter} from "../../../../infrastructure/adapters/acting-user/cli-acting-user.adapter.js";
 
 const STATUS_COLUMNS = ["icon", "slug", "name", "createdAt"];
+const STATUS_LIST_COLUMNS = [...STATUS_COLUMNS, ...AUDIT_DETAIL_COLUMNS];
 const STATUS_DETAIL_COLUMNS = [...STATUS_COLUMNS, "scope", ...AUDIT_DETAIL_COLUMNS];
 
 type ListOptions = {
@@ -37,6 +39,7 @@ type ListOptions = {
     md?: boolean;
     output?: string;
     filter?: string;
+    columns?: string;
 };
 
 type ScopeDisambiguationOptions = {
@@ -64,14 +67,16 @@ function describeScope(status: Status, organizations: Organization[], projects: 
 /**
  * Projects a status entity into a flat, displayable row.
  * @param status - The status to project.
+ * @param audit - Names of the creator and of the last modifier (ADR-0007), empty when unknown.
  * @returns The displayable row.
  */
-function toDisplayRow(status: Status): Record<string, unknown> {
+function toDisplayRow(status: Status, audit: AuditNames): Record<string, unknown> {
     return {
         icon: status.icon,
         slug: status.slug,
         name: status.name,
         createdAt: status.createdAt.toISOString().slice(0, 10),
+        ...toAuditCells(status, audit),
     };
 }
 
@@ -86,9 +91,8 @@ function toDisplayRow(status: Status): Record<string, unknown> {
  */
 function toDetailRow(status: Status, organizations: Organization[], projects: Project[], audit: AuditNames): Record<string, unknown> {
     return {
-        ...toDisplayRow(status),
+        ...toDisplayRow(status, audit),
         scope: describeScope(status, organizations, projects),
-        ...toAuditCells(status, audit),
     };
 }
 
@@ -394,13 +398,24 @@ const listStatusCommand = createCommand()
     .option("--md", "Shorthand for --format md")
     .option("--output <file>", "Writes the output to a file instead of the standard output")
     .option("--filter <expression>", "Filters rows, e.g. \"name=Done\"")
+    .option("--columns <columns>", "Comma-separated list of columns to display, e.g. \"id,name\"")
     .action(async (options: ListOptions) => {
+        const columns = resolveColumns(STATUS_LIST_COLUMNS, options);
+
+        if (!columns.ok) {
+            console.error(chalk.red(`Error: ${columns.error}`));
+            process.exitCode = 1;
+            return;
+        }
+
         const db = DbContext.get();
         const statusRepository = new StatusRepository(new Logger("repository"), db, new CliActingUserAdapter());
+        const userRepository = new UserRepository(new Logger("repository"), db, new CliActingUserAdapter());
 
         const {data: statuses} = await statusRepository.find();
+        const rows = await Promise.all(statuses.map(async status => toDisplayRow(status, await resolveAuditNames(userRepository, status))));
 
-        await renderRows(statuses.map(toDisplayRow), STATUS_COLUMNS, options, loadDefaultOutputFormat());
+        await renderRows(rows, columns.columns, options, loadDefaultOutputFormat());
     });
 
 const showStatusCommand = createCommand()

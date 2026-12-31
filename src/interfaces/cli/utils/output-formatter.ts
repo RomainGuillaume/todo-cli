@@ -145,15 +145,15 @@ export function renderForDisplay(content: string, format?: OutputFormat): string
 
 /**
  * Formats a list of name/count totals for display in a listing
- * (`ls`/`list`/`all`) column, e.g. `5 relations; 15 fields;`, instead of
+ * (`ls`/`list`/`all`) column, e.g. `5 relations; 15 fields`, instead of
  * the list's full content — reserved for listing commands; `cat`/`show`
  * commands display the full list (Phase 32). No wrapping parentheses
- * (Phase 35).
+ * (Phase 35), no trailing `;` after the last entry.
  * @param entries - The totals to format, in order.
  * @returns The formatted summary, the same for every output format (table/json/markdown); empty when there is no entry.
  */
 export function formatListTotals(entries: {label: string; count: number}[]): string {
-	return entries.map(entry => `${entry.count} ${entry.label};`).join(" ");
+	return entries.map(entry => `${entry.count} ${entry.label}`).join("; ");
 }
 
 const pad2 = (value: number): string => String(value).padStart(2, "0");
@@ -211,11 +211,12 @@ function formatFieldValue(value: unknown, type: TicketFieldTypeEnum | undefined,
 
 /**
  * Formats a list of name/value pairs for display, e.g.
- * `priority: ; points: 5;` — used for a ticket's fields in `ls`/`cat`
+ * `priority: ; points: 5` — used for a ticket's fields in `ls`/`cat`
  * (Phase 35). Unlike {@link formatListTotals}, each entry carries a value
  * (not a count); a missing value is displayed empty. Without `style`, values
  * are displayed as stored; with it, numbers/booleans are colored and dates
- * reformatted according to the entry's declared `type` (Phase 50).
+ * reformatted according to the entry's declared `type` (Phase 50). No
+ * trailing `;` after the last entry.
  * @param entries - The label/value pairs to format, in order, with the declared type of each field.
  * @param style - Reformatting/coloring to apply; none by default.
  * @returns The formatted pairs; empty when there is no entry.
@@ -224,7 +225,7 @@ export function formatFieldValues(
 	entries: {label: string; value: unknown; type?: TicketFieldTypeEnum}[],
 	style: FieldValueStyle = {},
 ): string {
-	return entries.map(entry => `${entry.label}: ${formatFieldValue(entry.value, entry.type, style)};`).join(" ");
+	return entries.map(entry => `${entry.label}: ${formatFieldValue(entry.value, entry.type, style)}`).join("; ");
 }
 
 /**
